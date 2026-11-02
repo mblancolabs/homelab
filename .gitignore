@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.py[cod]
+.inventory/
+inventory/hosts.yml
+inventory/group_vars/all.yml
+.vault-pass
+*.vault
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfstate
+*.tfstate.*
+.terraform/
+*.retry
+.DS_Store
+Thumbs.db
+
+# Generated Debian Installer preseed (contains a password hash)
+installation/debian/hyperv/preseed.cfg
+
+# User override config for Hyper-V preseed generator
+installation/debian/hyperv/preseed.conf

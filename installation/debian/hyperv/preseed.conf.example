@@ -1,0 +1,30 @@
+# User override configuration for prepare-preseed.sh
+# Copy this file to preseed.conf and edit values. Do NOT commit preseed.conf.
+# Values here are used as defaults if not overridden by environment variables.
+
+# Locale and keyboard
+LOCALE="en_US.UTF-8"
+KEYMAP="us"
+
+# Network/identity
+HOSTNAME="debian-lab"
+DOMAIN=""
+
+# Time
+TIMEZONE="Europe/Madrid"
+
+# Mirror
+MIRROR_COUNTRY="manual"
+MIRROR_HOSTNAME="deb.debian.org"
+MIRROR_DIRECTORY="/debian"
+
+# User account (password prompted interactively by prepare-preseed.sh)
+USERNAME="labuser"
+USER_FULLNAME="Lab User"
+
+# Disk and boot (LAB ONLY - this will erase the disk)
+DISK="/dev/sda"
+BOOTDEV="default"
+
+# Packages (space/comma separated as appropriate for pkgsel/include)
+EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"

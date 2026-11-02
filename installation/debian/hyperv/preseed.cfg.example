@@ -1,0 +1,61 @@
+### Debian 13 (Trixie) preseed example (commit-safe)
+###
+### WARNING: THIS EXAMPLE IS INTENDED FOR A DISPOSABLE LAB VM ONLY.
+### The disk selection and auto-confirmation below ERASE THE TARGET DISK.
+### DO NOT use this on physical hardware or VMs with additional disks.
+###
+### Generate a real preseed.cfg with ./prepare-preseed.sh using preseed.conf overrides
+### or environment variables. The generated preseed.cfg must NEVER be committed.
+
+#### Locale, keyboard and network
+d-i debian-installer/locale string __LOCALE__
+d-i keyboard-configuration/xkb-keymap select __KEYMAP__
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string __HOSTNAME__
+d-i netcfg/hostname string __HOSTNAME__
+d-i netcfg/get_domain string __DOMAIN__
+d-i netcfg/wireless_wep string
+
+#### Mirror and time
+d-i mirror/country string __MIRROR_COUNTRY__
+d-i mirror/http/hostname string __MIRROR_HOSTNAME__
+d-i mirror/http/directory string __MIRROR_DIRECTORY__
+d-i mirror/protocol string http
+d-i clock-setup/utc boolean true
+d-i time/zone string __TIMEZONE__
+d-i clock-setup/ntp boolean true
+
+#### Accounts
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string __USER_FULLNAME__
+d-i passwd/username string __USERNAME__
+# Replaced by prepare-preseed.sh with a SHA-512 crypt hash. Do not commit generated preseed.cfg.
+d-i passwd/user-password-crypted password __USER_PASSWORD_HASH__
+
+#### Clock and partitioning
+d-i clock-setup/utc boolean true
+d-i partman-auto/disk string __DISK__
+d-i partman-partitioning/default_label string gpt
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-auto/confirm boolean true
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+
+#### Base system and packages
+tasksel tasksel/first multiselect ssh-server
+d-i pkgsel/include string __EXTRA_PACKAGES__
+d-i pkgsel/upgrade select safe-upgrade
+# Add the installer-created account to the sudo group after sudo is installed.
+d-i preseed/late_command string in-target usermod -aG sudo __USERNAME__
+popularity-contest popularity-contest/participate boolean false
+
+#### Bootloader
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/bootdev string __BOOTDEV__
+
+#### Finish
+d-i finish-install/reboot_in_progress note
+d-i cdrom-detect/eject boolean true
