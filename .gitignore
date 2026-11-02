@@ -25,3 +25,6 @@ installation/debian/hyperv/preseed.cfg
 
 # User override config for Hyper-V preseed generator
 installation/debian/hyperv/preseed.conf
+
+# Debian installation ISOs (downloaded/custom)
+installation/debian/hyperv/*.iso

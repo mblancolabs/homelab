@@ -116,3 +116,23 @@ Then perform the baseline update and checkpoint procedure from the project VM gu
 
 - Debian 13 (Trixie) Installation Guide, Appendix B: https://www.debian.org/releases/trixie/amd64/apb.en.html
 - Debian Installer preseed overview: https://wiki.debian.org/DebianInstaller/Preseed
+
+## Embedded ISO (no HTTP server)
+
+You can build a custom ISO with the preseed injected and a new boot entry, so the installer doesn't need a network HTTP server.
+
+1. Ensure dependencies are installed: `xorriso`, `curl`, `wget`, `sha256sum`. (On Debian/Ubuntu: `sudo apt install xorriso curl wget coreutils`)
+2. (Optional) Copy `preseed.conf.example` to `preseed.conf` and customize values.
+3. Run the script:
+   ```bash
+   ./make-preseed-iso.sh
+   ```
+   - If `preseed.cfg` is missing, it will call `prepare-preseed.sh` to generate it.
+   - If no local ISO is present, it downloads the latest Debian 13 amd64 netinst from the official `cdimage.debian.org`.
+   - It extracts the ISO, copies `preseed.cfg` to the root as `preseed.cfg`, adds a new GRUB menu entry "Install Debian with preseed (unattended)", and repacks as `*-preseed.iso` (gitignored).
+4. Attach the custom `*-preseed.iso` to your Hyper-V Gen2 VM and boot. Select the new unattended entry.
+
+**Notes:**
+- This is Hyper-V Gen2 (UEFI) focused. The ISO still contains the original boot entries.
+- The custom ISO contains your generated `preseed.cfg` (with password hash) — keep it private and delete when done.
+- Downloaded and custom ISOs are gitignored.
