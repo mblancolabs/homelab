@@ -1,158 +1,103 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -e
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PRESEED_SCRIPT="${SCRIPT_DIR}/prepare-preseed.sh"
 PRESEED_CFG="${SCRIPT_DIR}/preseed.cfg"
-PRESEED_CONF="${SCRIPT_DIR}/preseed.conf"
-PRESEED_CONF_EX="${SCRIPT_DIR}/preseed.conf.example"
 ISO_DIR="${SCRIPT_DIR}"
-WORKDIR="$(mktemp -d -t debian-iso.XXXXXX)"
-trap 'rm -rf "$WORKDIR"' EXIT
 
 cd "$SCRIPT_DIR"
 
-echo "==> Checking dependencies"
-for cmd in curl wget xorriso sha256sum sed awk grep; do
-  if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "ERROR: Missing required tool: $cmd" >&2
-    exit 1
-  fi
-done
+command -v curl >/dev/null || { echo "need curl"; exit 1; }
+command -v xorriso >/dev/null || { echo "need xorriso"; exit 1; }
 
-# Ensure preseed.cfg exists
-if [[ ! -f "$PRESEED_CFG" ]]; then
-  echo "==> preseed.cfg not found. Generating via prepare-preseed.sh"
-  if [[ ! -x "$PRESEED_SCRIPT" ]]; then
-    chmod +x "$PRESEED_SCRIPT"
-  fi
-  if [[ ! -f "$PRESEED_CONF" && -f "$PRESEED_CONF_EX" ]]; then
-    echo "NOTE: No preseed.conf found. Using defaults/env overrides. Create preseed.conf for customization."
-  fi
+if [ ! -f "$PRESEED_CFG" ]; then
+  [ -x "$PRESEED_SCRIPT" ] || chmod +x "$PRESEED_SCRIPT"
   "$PRESEED_SCRIPT"
 fi
 
-if [[ ! -f "$PRESEED_CFG" ]]; then
-  echo "ERROR: Failed to generate preseed.cfg" >&2
-  exit 1
-fi
-
-# Find or download ISO (prefer mini.iso if not specified otherwise)
 ISO_SRC=""
-ISO_TYPE="${ISO_TYPE:-mini}"
-shopt -s nullglob
-for f in "$ISO_DIR"/*.iso; do
-  base="$(basename "$f")"
-  # skip custom ISOs we might create
-  [[ "$base" == *-preseed*.iso ]] && continue
-  [[ "$base" == debian-*preseed*.iso ]] && continue
+for f in *.iso; do
+  [ -f "$f" ] || continue
+  case "$f" in
+    *preseed*) continue ;;
+  esac
   ISO_SRC="$f"
   break
 done
-shopt -u nullglob
 
-if [[ -z "$ISO_SRC" ]]; then
-  if [[ "$ISO_TYPE" == "mini" ]]; then
-    echo "==> No Debian ISO found. Downloading latest mini.iso from deb.debian.org (trixie)"
-    MIRROR="https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot"
-    ISO_NAME="mini.iso"
-    echo "==> Downloading $ISO_NAME (~64MB)"
-    curl -fL -o "$ISO_DIR/$ISO_NAME" "$MIRROR/$ISO_NAME"
-    ISO_SRC="$ISO_DIR/$ISO_NAME"
-  else
-    echo "==> No Debian ISO found. Downloading latest amd64 netinst from cdimage.debian.org"
-    MIRROR="https://cdimage.debian.org/debian-cd/current/amd64/iso-cd"
-    TMP_LIST="$(mktemp)"
-    if ! curl -fsSL "$MIRROR/" -o "$TMP_LIST"; then
-      echo "ERROR: Failed to list $MIRROR" >&2
-      rm -f "$TMP_LIST"
-      exit 1
-    fi
-    ISO_NAME="$(grep -oP 'href="\Kdebian-[0-9]+\.[0-9]+\.[0-9]+-amd64-netinst\.iso(?=")' "$TMP_LIST" | head -n1)"
-    rm -f "$TMP_LIST"
-    if [[ -z "$ISO_NAME" ]]; then
-      echo "ERROR: Could not find netinst ISO name from mirror listing" >&2
-      exit 1
-    fi
-    echo "==> Downloading $ISO_NAME"
-    curl -fL -o "$ISO_DIR/$ISO_NAME" "$MIRROR/$ISO_NAME"
-    # Try to verify with SHA256SUMS if available
-    if curl -fsSL "$MIRROR/SHA256SUMS" -o "$ISO_DIR/SHA256SUMS" 2>/dev/null; then
-      (cd "$ISO_DIR" && sha256sum -c SHA256SUMS 2>&1 | grep "$ISO_NAME" || true)
-      rm -f "$ISO_DIR/SHA256SUMS"
-    fi
-    ISO_SRC="$ISO_DIR/$ISO_NAME"
-  fi
+if [ -z "$ISO_SRC" ]; then
+  echo "Downloading mini.iso..."
+  curl -L -o mini.iso https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot/mini.iso
+  ISO_SRC="mini.iso"
 fi
 
-echo "==> Using ISO: $(basename "$ISO_SRC")"
-# Extract values for custom naming
-HOSTNAME_VAL="$(grep '^d-i netcfg/get_hostname' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo lab)"
-USERNAME_VAL="$(grep '^d-i passwd/username' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo user)"
-LOCALE_VAL="$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo en_US.UTF-8)"
-KEYMAP_VAL="$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo us)"
+HOSTNAME_VAL=$(grep '^d-i netcfg/get_hostname' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r')
+USERNAME_VAL=$(grep '^d-i passwd/username' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r')
+LOCALE_VAL=$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r')
+KEYMAP_VAL=$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r')
 
-ISO_CUSTOM="$ISO_DIR/debian-trixie-mini-${HOSTNAME_VAL}-${USERNAME_VAL}-preseed.iso"
-[[ -e "$ISO_CUSTOM" ]] && rm -f "$ISO_CUSTOM"
+ISO_CUSTOM="debian-trixie-mini-${HOSTNAME_VAL}-${USERNAME_VAL}-preseed.iso"
+rm -f "$ISO_CUSTOM"
 
-echo "==> Extracting ISO to temp directory"
-xorriso -osirrox on -indev "$ISO_SRC" -extract / "$WORKDIR/extract" >/dev/null
+WORKDIR="/tmp/di-$$"
+rm -rf "$WORKDIR"
+mkdir -p "$WORKDIR/extract"
 
-echo "==> Injecting preseed.cfg"
+echo "Extracting..."
+xorriso -osirrox on -indev "$ISO_SRC" -extract / "$WORKDIR/extract" >/dev/null 2>&1
+
+echo "Injecting preseed..."
 cp "$PRESEED_CFG" "$WORKDIR/extract/preseed.cfg"
 chmod 644 "$WORKDIR/extract/preseed.cfg"
 
-# Patch bootloader
-GRUB_CFG="$WORKDIR/extract/boot/grub/grub.cfg"
-if [[ -f "$GRUB_CFG" ]]; then
-  echo "==> Patching bootloader: boot/grub/grub.cfg"
-  cp "$GRUB_CFG" "$GRUB_CFG.bak"
-  cat >> "$GRUB_CFG" << GRUBEOF
+echo "Patching..."
+find "$WORKDIR/extract" -name grub.cfg -exec chmod u+w {} \; 2>/dev/null
+find "$WORKDIR/extract" -name txt.cfg -exec chmod u+w {} \; 2>/dev/null
+find "$WORKDIR/extract" -name isolinux.cfg -exec chmod u+w {} \; 2>/dev/null
+
+if [ -f "$WORKDIR/extract/boot/grub/grub.cfg" ]; then
+  cat >> "$WORKDIR/extract/boot/grub/grub.cfg" << EOF
 
 menuentry 'Install Debian with preseed (unattended)' {
-    set background_color=black
     linux    /linux auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
     initrd   /initrd.gz
 }
-GRUBEOF
+EOF
 fi
 
-ISO_CFG="$WORKDIR/extract/isolinux/txt.cfg"
-if [[ ! -f "$ISO_CFG" ]]; then
-  ISO_CFG="$WORKDIR/extract/isolinux/isolinux.cfg"
-fi
-if [[ -f "$ISO_CFG" ]]; then
-  echo "==> Patching isolinux config"
-  cp "$ISO_CFG" "$ISO_CFG.bak"
-  cat >> "$ISO_CFG" << ISOEOF
+if [ -f "$WORKDIR/extract/isolinux/txt.cfg" ]; then
+  cat >> "$WORKDIR/extract/isolinux/txt.cfg" << EOF
 
 label preseed
   menu label ^Install Debian with preseed (unattended)
   kernel /linux
-  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
-ISOEOF
+  append initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+EOF
+elif [ -f "$WORKDIR/extract/isolinux/isolinux.cfg" ]; then
+  cat >> "$WORKDIR/extract/isolinux/isolinux.cfg" << EOF
+
+label preseed
+  menu label ^Install Debian with preseed (unattended)
+  kernel /linux
+  append initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+EOF
 fi
 
-echo "==> Repacking ISO preserving original boot (UEFI+BIOS hybrid)"
-# Extract boot parameters from original and apply to extracted tree
+echo "Repacking..."
 xorriso -as mkisofs \
-  -isohybrid-mbr "$ISO_SRC" \
-  -c /boot.cat \
-  -b /isolinux.bin \
-  -no-emul-boot \
-  -boot-load-size 4 \
-  -boot-info-table \
-  -eltorito-alt-boot \
-  -e /boot/grub/efi.img \
-  -no-emul-boot \
-  -boot-load-size 16 \
-  -isohybrid-gpt-basdat \
-  -volid "$(xorriso -indev "$ISO_SRC" -pvd_info 2>&1 | grep 'Volume Id' | awk '{print $NF}' | tr -d "'\"")" \
   -o "$ISO_CUSTOM" \
-  -J -joliet-long \
-  -r \
-  "$WORKDIR/extract"
+  -isohybrid-mbr "$ISO_SRC" \
+  -c boot.cat \
+  -b isolinux.bin \
+  -no-emul-boot -boot-load-size 4 -boot-info-table \
+  -eltorito-alt-boot \
+  -e boot/grub/efi.img \
+  -no-emul-boot -isohybrid-gpt-basdat \
+  -V DEBIAN_PRESEED \
+  -J -joliet-long -r \
+  "$WORKDIR/extract" >/dev/null 2>&1
 
-echo "==> Created: $(basename "$ISO_CUSTOM") ($(du -h "$ISO_CUSTOM" | awk '{print $1}'))"
-echo "==> This custom ISO contains your preseed.cfg with credentials - keep it private."
-echo "==> Attach this ISO to Hyper-V Gen2 VM and boot; select 'Install Debian with preseed (unattended)'."
+rm -rf "$WORKDIR"
+echo "Done: $ISO_CUSTOM"
+ls -lh "$ISO_CUSTOM"
