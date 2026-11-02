@@ -136,3 +136,5 @@ You can build a custom ISO with the preseed injected and a new boot entry, so th
 - This is Hyper-V Gen2 (UEFI) focused. The ISO still contains the original boot entries.
 - The custom ISO contains your generated `preseed.cfg` (with password hash) — keep it private and delete when done.
 - Downloaded and custom ISOs are gitignored.
+
+**Note (mini.iso):** By default the script downloads `mini.iso` (~64MB) from `deb.debian.org` (Debian Trixie netboot). If you prefer the larger netinst ISO, set `ISO_TYPE=netinst`. The mini.iso uses different kernel/initrd paths (`/linux`, `/initrd.gz`) which the script handles.

@@ -37,8 +37,9 @@ if [[ ! -f "$PRESEED_CFG" ]]; then
   exit 1
 fi
 
-# Find or download ISO
+# Find or download ISO (prefer mini.iso if not specified otherwise)
 ISO_SRC=""
+ISO_TYPE="${ISO_TYPE:-mini}"
 shopt -s nullglob
 for f in "$ISO_DIR"/*.iso; do
   base="$(basename "$f")"
@@ -50,28 +51,37 @@ done
 shopt -u nullglob
 
 if [[ -z "$ISO_SRC" ]]; then
-  echo "==> No Debian ISO found. Downloading latest amd64 netinst from cdimage.debian.org"
-  MIRROR="https://cdimage.debian.org/debian-cd/current/amd64/iso-cd"
-  TMP_LIST="$(mktemp)"
-  if ! curl -fsSL "$MIRROR/" -o "$TMP_LIST"; then
-    echo "ERROR: Failed to list $MIRROR" >&2
+  if [[ "$ISO_TYPE" == "mini" ]]; then
+    echo "==> No Debian ISO found. Downloading latest mini.iso from deb.debian.org (trixie)"
+    MIRROR="https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot"
+    ISO_NAME="mini.iso"
+    echo "==> Downloading $ISO_NAME (~64MB)"
+    curl -fL -o "$ISO_DIR/$ISO_NAME" "$MIRROR/$ISO_NAME"
+    ISO_SRC="$ISO_DIR/$ISO_NAME"
+  else
+    echo "==> No Debian ISO found. Downloading latest amd64 netinst from cdimage.debian.org"
+    MIRROR="https://cdimage.debian.org/debian-cd/current/amd64/iso-cd"
+    TMP_LIST="$(mktemp)"
+    if ! curl -fsSL "$MIRROR/" -o "$TMP_LIST"; then
+      echo "ERROR: Failed to list $MIRROR" >&2
+      rm -f "$TMP_LIST"
+      exit 1
+    fi
+    ISO_NAME="$(grep -oP 'href="\Kdebian-[0-9]+\.[0-9]+\.[0-9]+-amd64-netinst\.iso(?=")' "$TMP_LIST" | head -n1)"
     rm -f "$TMP_LIST"
-    exit 1
+    if [[ -z "$ISO_NAME" ]]; then
+      echo "ERROR: Could not find netinst ISO name from mirror listing" >&2
+      exit 1
+    fi
+    echo "==> Downloading $ISO_NAME"
+    curl -fL -o "$ISO_DIR/$ISO_NAME" "$MIRROR/$ISO_NAME"
+    # Try to verify with SHA256SUMS if available
+    if curl -fsSL "$MIRROR/SHA256SUMS" -o "$ISO_DIR/SHA256SUMS" 2>/dev/null; then
+      (cd "$ISO_DIR" && sha256sum -c SHA256SUMS 2>&1 | grep "$ISO_NAME" || true)
+      rm -f "$ISO_DIR/SHA256SUMS"
+    fi
+    ISO_SRC="$ISO_DIR/$ISO_NAME"
   fi
-  ISO_NAME="$(grep -oP 'href="\Kdebian-[0-9]+\.[0-9]+\.[0-9]+-amd64-netinst\.iso(?=")' "$TMP_LIST" | head -n1)"
-  rm -f "$TMP_LIST"
-  if [[ -z "$ISO_NAME" ]]; then
-    echo "ERROR: Could not find netinst ISO name from mirror listing" >&2
-    exit 1
-  fi
-  echo "==> Downloading $ISO_NAME"
-  curl -fL -o "$ISO_DIR/$ISO_NAME" "$MIRROR/$ISO_NAME"
-  # Try to verify with SHA256SUMS if available
-  if curl -fsSL "$MIRROR/SHA256SUMS" -o "$ISO_DIR/SHA256SUMS" 2>/dev/null; then
-    (cd "$ISO_DIR" && sha256sum -c SHA256SUMS 2>&1 | grep "$ISO_NAME" || true)
-    rm -f "$ISO_DIR/SHA256SUMS"
-  fi
-  ISO_SRC="$ISO_DIR/$ISO_NAME"
 fi
 
 echo "==> Using ISO: $(basename "$ISO_SRC")"
@@ -85,7 +95,11 @@ echo "==> Injecting preseed.cfg"
 cp "$PRESEED_CFG" "$WORKDIR/extract/preseed.cfg"
 chmod 644 "$WORKDIR/extract/preseed.cfg"
 
-# Patch GRUB for UEFI (Hyper-V Gen2)
+# Patch bootloader (UEFI/isolinux - handle both mini and netinst)
+LOCALE_VAL="$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' || echo en_US.UTF-8)"
+KEYMAP_VAL="$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' || echo us)"
+
+# Try GRUB first (UEFI)
 GRUB_CFG="$WORKDIR/extract/EFI/BOOT/grub.cfg"
 if [[ ! -f "$GRUB_CFG" ]]; then
   GRUB_CFG="$WORKDIR/extract/boot/grub/grub.cfg"
@@ -93,27 +107,39 @@ fi
 if [[ -f "$GRUB_CFG" ]]; then
   echo "==> Patching bootloader: $(basename "$GRUB_CFG")"
   cp "$GRUB_CFG" "$GRUB_CFG.bak"
-  # Add a new menu entry for unattended install
-  cat >> "$GRUB_CFG" << 'GRUBEOF'
+  cat >> "$GRUB_CFG" << GRUBEOF
 
 menuentry 'Install Debian with preseed (unattended)' {
     set background_color=black
-    linux    /install.amd/vmlinuz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=en_US.UTF-8 keyboard-configuration/xkb-keymap=us --- quiet
-    initrd   /install.amd/initrd.gz
+    linux    /linux auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+    initrd   /initrd.gz
 }
 GRUBEOF
-  # Try to use values from preseed if possible (basic substitution)
-  # Replace locale/keymap if present
-  LOCALE_VAL="$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' || echo en_US.UTF-8)"
-  KEYMAP_VAL="$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' || echo us)"
-  sed -i "s|locale=en_US.UTF-8|locale=${LOCALE_VAL}|g; s|keyboard-configuration/xkb-keymap=us|keyboard-configuration/xkb-keymap=${KEYMAP_VAL}|g" "$GRUB_CFG"
-else
-  echo "WARNING: Could not find GRUB config to patch. Boot may need manual preseed selection." >&2
+fi
+
+# Try isolinux for BIOS/compat
+ISO_CFG="$WORKDIR/extract/isolinux/isolinux.cfg"
+if [[ ! -f "$ISO_CFG" ]]; then
+  ISO_CFG="$WORKDIR/extract/isolinux/txt.cfg"
+fi
+if [[ -f "$ISO_CFG" ]]; then
+  echo "==> Patching isolinux config: $(basename "$ISO_CFG")"
+  cp "$ISO_CFG" "$ISO_CFG.bak"
+  cat >> "$ISO_CFG" << ISOEOF
+
+label preseed
+  menu label ^Install Debian with preseed (unattended)
+  kernel /linux
+  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+ISOEOF
+fi
+
+if [[ ! -f "$GRUB_CFG" && ! -f "${ISO_CFG:-}" ]]; then
+  echo "WARNING: Could not find bootloader config to patch. Boot may need manual preseed selection." >&2
 fi
 
 echo "==> Repacking ISO (UEFI/BIOS hybrid)"
-# Use xorriso to create hybrid ISO similar to original
-# This is a common pattern for Debian ISOs
+# Use xorriso to create hybrid ISO
 xorriso -as mkisofs \
   -r -V "DEBIAN_PRESEED" \
   -o "$ISO_CUSTOM" \
