@@ -103,22 +103,25 @@ cp "$PRESEED_CFG" "$WORKDIR/extract/preseed.cfg"
 chmod 644 "$WORKDIR/extract/preseed.cfg"
 
 # Patch bootloader (UEFI/isolinux - handle both mini and netinst)
-# Try GRUB first (UEFI)
-GRUB_CFG="$WORKDIR/extract/EFI/BOOT/grub.cfg"
-if [[ ! -f "$GRUB_CFG" ]]; then
-  GRUB_CFG="$WORKDIR/extract/boot/grub/grub.cfg"
-fi
+# Try GRUB first (UEFI) - patch the main grub.cfg
+GRUB_CFG="$WORKDIR/extract/boot/grub/grub.cfg"
 if [[ -f "$GRUB_CFG" ]]; then
-  echo "==> Patching bootloader: $(basename "$GRUB_CFG")"
+  echo "==> Patching bootloader: boot/grub/grub.cfg"
   cp "$GRUB_CFG" "$GRUB_CFG.bak"
   cat >> "$GRUB_CFG" << GRUBEOF
 
 menuentry 'Install Debian with preseed (unattended)' {
     set background_color=black
-    linux    /linux auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+    linux    /linux auto preseed/file=/cdrom/preseed.cfg preseed/file=/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
     initrd   /initrd.gz
 }
 GRUBEOF
+fi
+
+# Also patch EFI/debian/grub.cfg if it sources from different place
+GRUB_EFI="$WORKDIR/extract/EFI/debian/grub.cfg"
+if [[ -f "$GRUB_EFI" ]]; then
+  cp "$GRUB_EFI" "$GRUB_EFI.bak"
 fi
 
 # Try isolinux for BIOS/compat
@@ -134,7 +137,7 @@ if [[ -f "$ISO_CFG" ]]; then
 label preseed
   menu label ^Install Debian with preseed (unattended)
   kernel /linux
-  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg preseed/file=/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
 ISOEOF
 fi
 
@@ -142,21 +145,33 @@ if [[ ! -f "${GRUB_CFG:-}" && ! -f "${ISO_CFG:-}" ]]; then
   echo "WARNING: Could not find bootloader config to patch. Boot may need manual preseed selection." >&2
 fi
 
-echo "==> Repacking ISO (UEFI/BIOS hybrid)"
-# Use xorriso to create hybrid ISO
+echo "==> Repacking ISO (UEFI/BIOS hybrid preserving boot)"
+# Get original volume id
+VOLID="$(xorriso -indev "$ISO_SRC" -pvd_info 2>&1 | grep 'Volume Id' | head -1 | awk -F: '{print $2}' | tr -d ' ' || echo 'DEBIAN_PRESEED')"
+
+# Repack preserving original boot structure
 xorriso -as mkisofs \
-  -r -V "DEBIAN_PRESEED" \
+  -r -V "$VOLID" \
   -o "$ISO_CUSTOM" \
   -J -joliet-long \
   -cache-inodes \
-  -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin 2>/dev/null || \
-xorriso -as mkisofs \
-  -r -V "DEBIAN_PRESEED" \
-  -o "$ISO_CUSTOM" \
-  -J -joliet-long \
-  -cache-inodes \
+  -isohybrid-mbr "$ISO_SRC" \
+  -partition_offset 16 \
+  --mbr-force-bootable \
+  -append_partition 2 0xef "$WORKDIR/extract/boot/grub/efi.img" \
+  -appended_part_as_gpt \
+  -iso_mbr_part_type 0x00 \
+  -c /boot.cat \
+  -b /isolinux.bin \
+  -no-emul-boot \
+  -boot-load-size 4 \
+  -boot-info-table \
+  -eltorito-alt-boot \
+  -e --interval:appended_partition_2:all:: \
+  -no-emul-boot \
+  -isohybrid-gpt-basdat \
   "$WORKDIR/extract"
 
-echo "==> Created: $(basename "$ISO_CUSTOM")"
+echo "==> Created: $(basename "$ISO_CUSTOM") ($(du -h "$ISO_CUSTOM" | awk '{print $1}'))"
 echo "==> This custom ISO contains your preseed.cfg with credentials - keep it private."
 echo "==> Attach this ISO to Hyper-V Gen2 VM and boot; select 'Install Debian with preseed (unattended)'."
