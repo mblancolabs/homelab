@@ -102,8 +102,7 @@ echo "==> Injecting preseed.cfg"
 cp "$PRESEED_CFG" "$WORKDIR/extract/preseed.cfg"
 chmod 644 "$WORKDIR/extract/preseed.cfg"
 
-# Patch bootloader (UEFI/isolinux - handle both mini and netinst)
-# Try GRUB first (UEFI) - patch the main grub.cfg
+# Patch bootloader
 GRUB_CFG="$WORKDIR/extract/boot/grub/grub.cfg"
 if [[ -f "$GRUB_CFG" ]]; then
   echo "==> Patching bootloader: boot/grub/grub.cfg"
@@ -112,64 +111,46 @@ if [[ -f "$GRUB_CFG" ]]; then
 
 menuentry 'Install Debian with preseed (unattended)' {
     set background_color=black
-    linux    /linux auto preseed/file=/cdrom/preseed.cfg preseed/file=/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+    linux    /linux auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
     initrd   /initrd.gz
 }
 GRUBEOF
 fi
 
-# Also patch EFI/debian/grub.cfg if it sources from different place
-GRUB_EFI="$WORKDIR/extract/EFI/debian/grub.cfg"
-if [[ -f "$GRUB_EFI" ]]; then
-  cp "$GRUB_EFI" "$GRUB_EFI.bak"
-fi
-
-# Try isolinux for BIOS/compat
-ISO_CFG="$WORKDIR/extract/isolinux/isolinux.cfg"
+ISO_CFG="$WORKDIR/extract/isolinux/txt.cfg"
 if [[ ! -f "$ISO_CFG" ]]; then
-  ISO_CFG="$WORKDIR/extract/isolinux/txt.cfg"
+  ISO_CFG="$WORKDIR/extract/isolinux/isolinux.cfg"
 fi
 if [[ -f "$ISO_CFG" ]]; then
-  echo "==> Patching isolinux config: $(basename "$ISO_CFG")"
+  echo "==> Patching isolinux config"
   cp "$ISO_CFG" "$ISO_CFG.bak"
   cat >> "$ISO_CFG" << ISOEOF
 
 label preseed
   menu label ^Install Debian with preseed (unattended)
   kernel /linux
-  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg preseed/file=/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
+  append vga=788 initrd=/initrd.gz auto preseed/file=/cdrom/preseed.cfg priority=critical locale=${LOCALE_VAL} keyboard-configuration/xkb-keymap=${KEYMAP_VAL} ---
 ISOEOF
 fi
 
-if [[ ! -f "${GRUB_CFG:-}" && ! -f "${ISO_CFG:-}" ]]; then
-  echo "WARNING: Could not find bootloader config to patch. Boot may need manual preseed selection." >&2
-fi
-
-echo "==> Repacking ISO (UEFI/BIOS hybrid preserving boot)"
-# Get original volume id
-VOLID="$(xorriso -indev "$ISO_SRC" -pvd_info 2>&1 | grep 'Volume Id' | head -1 | awk -F: '{print $2}' | tr -d ' ' || echo 'DEBIAN_PRESEED')"
-
-# Repack preserving original boot structure
+echo "==> Repacking ISO preserving original boot (UEFI+BIOS hybrid)"
+# Extract boot parameters from original and apply to extracted tree
 xorriso -as mkisofs \
-  -r -V "$VOLID" \
-  -o "$ISO_CUSTOM" \
-  -J -joliet-long \
-  -cache-inodes \
   -isohybrid-mbr "$ISO_SRC" \
-  -partition_offset 16 \
-  --mbr-force-bootable \
-  -append_partition 2 0xef "$WORKDIR/extract/boot/grub/efi.img" \
-  -appended_part_as_gpt \
-  -iso_mbr_part_type 0x00 \
   -c /boot.cat \
   -b /isolinux.bin \
   -no-emul-boot \
   -boot-load-size 4 \
   -boot-info-table \
   -eltorito-alt-boot \
-  -e --interval:appended_partition_2:all:: \
+  -e /boot/grub/efi.img \
   -no-emul-boot \
+  -boot-load-size 16 \
   -isohybrid-gpt-basdat \
+  -volid "$(xorriso -indev "$ISO_SRC" -pvd_info 2>&1 | grep 'Volume Id' | awk '{print $NF}' | tr -d "'\"")" \
+  -o "$ISO_CUSTOM" \
+  -J -joliet-long \
+  -r \
   "$WORKDIR/extract"
 
 echo "==> Created: $(basename "$ISO_CUSTOM") ($(du -h "$ISO_CUSTOM" | awk '{print $1}'))"
