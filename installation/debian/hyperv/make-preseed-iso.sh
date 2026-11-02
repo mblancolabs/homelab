@@ -45,6 +45,7 @@ for f in "$ISO_DIR"/*.iso; do
   base="$(basename "$f")"
   # skip custom ISOs we might create
   [[ "$base" == *-preseed*.iso ]] && continue
+  [[ "$base" == debian-*preseed*.iso ]] && continue
   ISO_SRC="$f"
   break
 done
@@ -85,7 +86,13 @@ if [[ -z "$ISO_SRC" ]]; then
 fi
 
 echo "==> Using ISO: $(basename "$ISO_SRC")"
-ISO_CUSTOM="$ISO_DIR/$(basename "${ISO_SRC%.*}")-preseed.iso"
+# Extract values for custom naming
+HOSTNAME_VAL="$(grep '^d-i netcfg/get_hostname' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo lab)"
+USERNAME_VAL="$(grep '^d-i passwd/username' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo user)"
+LOCALE_VAL="$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo en_US.UTF-8)"
+KEYMAP_VAL="$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' | tr -d '\r' || echo us)"
+
+ISO_CUSTOM="$ISO_DIR/debian-trixie-mini-${HOSTNAME_VAL}-${USERNAME_VAL}-preseed.iso"
 [[ -e "$ISO_CUSTOM" ]] && rm -f "$ISO_CUSTOM"
 
 echo "==> Extracting ISO to temp directory"
@@ -96,9 +103,6 @@ cp "$PRESEED_CFG" "$WORKDIR/extract/preseed.cfg"
 chmod 644 "$WORKDIR/extract/preseed.cfg"
 
 # Patch bootloader (UEFI/isolinux - handle both mini and netinst)
-LOCALE_VAL="$(grep '^d-i debian-installer/locale' "$PRESEED_CFG" | awk '{print $NF}' || echo en_US.UTF-8)"
-KEYMAP_VAL="$(grep '^d-i keyboard-configuration/xkb-keymap' "$PRESEED_CFG" | awk '{print $NF}' || echo us)"
-
 # Try GRUB first (UEFI)
 GRUB_CFG="$WORKDIR/extract/EFI/BOOT/grub.cfg"
 if [[ ! -f "$GRUB_CFG" ]]; then
@@ -134,7 +138,7 @@ label preseed
 ISOEOF
 fi
 
-if [[ ! -f "$GRUB_CFG" && ! -f "${ISO_CFG:-}" ]]; then
+if [[ ! -f "${GRUB_CFG:-}" && ! -f "${ISO_CFG:-}" ]]; then
   echo "WARNING: Could not find bootloader config to patch. Boot may need manual preseed selection." >&2
 fi
 
@@ -154,4 +158,5 @@ xorriso -as mkisofs \
   "$WORKDIR/extract"
 
 echo "==> Created: $(basename "$ISO_CUSTOM")"
-echo "==> Done. Attach this ISO to Hyper-V Gen2 VM and boot; select 'Install Debian with preseed (unattended)'."
+echo "==> This custom ISO contains your preseed.cfg with credentials - keep it private."
+echo "==> Attach this ISO to Hyper-V Gen2 VM and boot; select 'Install Debian with preseed (unattended)'."
