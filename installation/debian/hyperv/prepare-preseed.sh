@@ -18,7 +18,7 @@ if [[ -e "$OUTPUT" ]]; then
 fi
 
 if ! command -v openssl >/dev/null 2>&1; then
-  echo "ERROR: OpenSSL is required (available by default on most Linux/WSL installations)." >&2
+  echo "ERROR: OpenSSL is required." >&2
   exit 1
 fi
 
@@ -37,44 +37,29 @@ DISK="${DISK:-/dev/sda}"
 BOOTDEV="${BOOTDEV:-default}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-sudo,openssh-server,curl,ca-certificates,git,vim-tiny}"
 
-# Load user config if present (overrides defaults)
+# Load user config if present
 if [[ -f "$CONF_FILE" ]]; then
   # shellcheck disable=SC1090
   . "$CONF_FILE"
-  # Re-apply env overrides if set (env takes precedence over config)
-  LOCALE="${LOCALE_ENV:-${LOCALE}}"
-  KEYMAP="${KEYMAP_ENV:-${KEYMAP}}"
-  HOSTNAME="${HOSTNAME_ENV:-${HOSTNAME}}"
-  DOMAIN="${DOMAIN_ENV:-${DOMAIN}}"
-  TIMEZONE="${TIMEZONE_ENV:-${TIMEZONE}}"
-  MIRROR_COUNTRY="${MIRROR_COUNTRY_ENV:-${MIRROR_COUNTRY}}"
-  MIRROR_HOSTNAME="${MIRROR_HOSTNAME_ENV:-${MIRROR_HOSTNAME}}"
-  MIRROR_DIRECTORY="${MIRROR_DIRECTORY_ENV:-${MIRROR_DIRECTORY}}"
-  USERNAME="${USERNAME_ENV:-${USERNAME}}"
-  USER_FULLNAME="${USER_FULLNAME_ENV:-${USER_FULLNAME}}"
-  DISK="${DISK_ENV:-${DISK}}"
-  BOOTDEV="${BOOTDEV_ENV:-${BOOTDEV}}"
-  EXTRA_PACKAGES="${EXTRA_PACKAGES_ENV:-${EXTRA_PACKAGES}}"
-else
-  # Env overrides without config file
-  LOCALE="${LOCALE_ENV:-${LOCALE}}"
-  KEYMAP="${KEYMAP_ENV:-${KEYMAP}}"
-  HOSTNAME="${HOSTNAME_ENV:-${HOSTNAME}}"
-  DOMAIN="${DOMAIN_ENV:-${DOMAIN}}"
-  TIMEZONE="${TIMEZONE_ENV:-${TIMEZONE}}"
-  MIRROR_COUNTRY="${MIRROR_COUNTRY_ENV:-${MIRROR_COUNTRY}}"
-  MIRROR_HOSTNAME="${MIRROR_HOSTNAME_ENV:-${MIRROR_HOSTNAME}}"
-  MIRROR_DIRECTORY="${MIRROR_DIRECTORY_ENV:-${MIRROR_DIRECTORY}}"
-  USERNAME="${USERNAME_ENV:-${USERNAME}}"
-  USER_FULLNAME="${USER_FULLNAME_ENV:-${USER_FULLNAME}}"
-  DISK="${DISK_ENV:-${DISK}}"
-  BOOTDEV="${BOOTDEV_ENV:-${BOOTDEV}}"
-  EXTRA_PACKAGES="${EXTRA_PACKAGES_ENV:-${EXTRA_PACKAGES}}"
 fi
 
-# Basic validation
+# Env overrides
+LOCALE="${LOCALE_ENV:-${LOCALE}}"
+KEYMAP="${KEYMAP_ENV:-${KEYMAP}}"
+HOSTNAME="${HOSTNAME_ENV:-${HOSTNAME}}"
+DOMAIN="${DOMAIN_ENV:-${DOMAIN}}"
+TIMEZONE="${TIMEZONE_ENV:-${TIMEZONE}}"
+MIRROR_COUNTRY="${MIRROR_COUNTRY_ENV:-${MIRROR_COUNTRY}}"
+MIRROR_HOSTNAME="${MIRROR_HOSTNAME_ENV:-${MIRROR_HOSTNAME}}"
+MIRROR_DIRECTORY="${MIRROR_DIRECTORY_ENV:-${MIRROR_DIRECTORY}}"
+USERNAME="${USERNAME_ENV:-${USERNAME}}"
+USER_FULLNAME="${USER_FULLNAME_ENV:-${USER_FULLNAME}}"
+DISK="${DISK_ENV:-${DISK}}"
+BOOTDEV="${BOOTDEV_ENV:-${BOOTDEV}}"
+EXTRA_PACKAGES="${EXTRA_PACKAGES_ENV:-${EXTRA_PACKAGES}}"
+
 if [[ -z "$USERNAME" || ! "$USERNAME" =~ ^[a-z][-a-z0-9_]*$ ]]; then
-  echo "ERROR: USERNAME must be a valid Linux username (lowercase, start with letter)." >&2
+  echo "ERROR: USERNAME must be a valid Linux username." >&2
   exit 1
 fi
 
@@ -84,7 +69,6 @@ echo "  Locale/Keymap: $LOCALE / $KEYMAP"
 echo "  Timezone: $TIMEZONE"
 echo "  User: $USERNAME ($USER_FULLNAME)"
 echo "  Disk: $DISK (LAB ONLY - WILL BE ERASED)"
-echo "  Mirror: $MIRROR_COUNTRY $MIRROR_HOSTNAME$MIRROR_DIRECTORY"
 echo "  Packages: $EXTRA_PACKAGES"
 echo ""
 
@@ -107,7 +91,6 @@ if [[ -z "$HASH" ]]; then
   exit 1
 fi
 
-# Perform substitutions
 sed \
   -e "s|__LOCALE__|${LOCALE}|g" \
   -e "s|__KEYMAP__|${KEYMAP}|g" \
@@ -127,14 +110,10 @@ sed \
 
 chmod 600 "$OUTPUT"
 
-# Verify placeholders replaced
 if grep -q '__[A-Z_]\+__' "$OUTPUT"; then
   rm -f "$OUTPUT"
-  echo "ERROR: Some placeholders were not replaced. Check template variables." >&2
+  echo "ERROR: Some placeholders were not replaced." >&2
   exit 1
 fi
 
 echo "Created $OUTPUT with permissions 600."
-echo "Keep this generated file private; do not commit it to Git."
-echo ""
-echo "To customize without editing files, copy $CONF_EXAMPLE to $CONF_FILE and edit it."

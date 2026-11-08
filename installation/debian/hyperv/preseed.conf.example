@@ -28,3 +28,11 @@ BOOTDEV="default"
 
 # Packages (space/comma separated as appropriate for pkgsel/include)
 EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
+
+# Package selection (leave empty to install minimal set)
+# tasksel tasks: ssh-server, standard, etc.
+TASKSEL="ssh-server"
+# Packages to install (comma separated)
+EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates"
+# Run safe-upgrade after install?
+UPGRADE="safe-upgrade"

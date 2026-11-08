@@ -13,6 +13,7 @@ T=$(mktemp -d)
 7z x -y -o$T mini.iso > /dev/null
 cp preseed.cfg $T/preseed.cfg
 cp preseed.cfg $T/preseed
+[ -f custom-post-install.sh ] && cp custom-post-install.sh $T/custom-post-install.sh && chmod +x $T/custom-post-install.sh
 chmod 644 $T/preseed.cfg $T/preseed
 # initrd
 mkdir -p $T/initrdwork
@@ -20,6 +21,7 @@ cd $T/initrdwork
 zcat ../initrd.gz | cpio -idm 2>/dev/null
 cp $DIR/preseed.cfg ./preseed.cfg
 cp $DIR/preseed.cfg ./preseed
+[ -f $T/custom-post-install.sh ] && cp $T/custom-post-install.sh ./custom-post-install.sh
 find . | cpio -o -H newc 2>/dev/null | gzip -9 > ../initrd.gz.new
 mv ../initrd.gz.new ../initrd.gz
 cd $DIR

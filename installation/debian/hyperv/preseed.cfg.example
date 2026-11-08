@@ -3,9 +3,6 @@
 ### WARNING: THIS EXAMPLE IS INTENDED FOR A DISPOSABLE LAB VM ONLY.
 ### The disk selection and auto-confirmation below ERASE THE TARGET DISK.
 ### DO NOT use this on physical hardware or VMs with additional disks.
-###
-### Generate a real preseed.cfg with ./prepare-preseed.sh using preseed.conf overrides
-### or environment variables. The generated preseed.cfg must NEVER be committed.
 
 #### Locale, keyboard and network
 d-i debian-installer/locale string __LOCALE__
@@ -29,7 +26,6 @@ d-i clock-setup/ntp boolean true
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string __USER_FULLNAME__
 d-i passwd/username string __USERNAME__
-# Replaced by prepare-preseed.sh with a SHA-512 crypt hash. Do not commit generated preseed.cfg.
 d-i passwd/user-password-crypted password __USER_PASSWORD_HASH__
 
 #### Clock and partitioning
