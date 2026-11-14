@@ -1,38 +1,28 @@
 # User override configuration for prepare-preseed.sh
 # Copy this file to preseed.conf and edit values. Do NOT commit preseed.conf.
-# Values here are used as defaults if not overridden by environment variables.
+# Precedence: environment variables > this file > built-in generic defaults.
+# Required values fail generation if they are empty or still contain a
+# REPLACE_WITH_* placeholder.
 
-# Locale and keyboard
+# Required: host identity, time zone and lab target disk.
+# Use TARGET_HOSTNAME, not HOSTNAME; Bash sets HOSTNAME automatically.
+# THIS DISK WILL BE ERASED. Verify it is the VM's intended disk first.
+TARGET_HOSTNAME="REPLACE_WITH_HOSTNAME"
+DOMAIN=""
+TIMEZONE="REPLACE_WITH_TIMEZONE"
+DISK="REPLACE_WITH_VERIFIED_LAB_DISK"
+
+# Required: user account. The password is prompted interactively.
+TARGET_USERNAME="REPLACE_WITH_USERNAME"
+TARGET_USER_FULLNAME="REPLACE_WITH_USER_FULLNAME"
+
+# Optional generic defaults.
 LOCALE="en_US.UTF-8"
 KEYMAP="us"
-
-# Network/identity
-HOSTNAME="debian-lab"
-DOMAIN=""
-
-# Time
-TIMEZONE="Europe/Madrid"
-
-# Mirror
 MIRROR_COUNTRY="manual"
 MIRROR_HOSTNAME="deb.debian.org"
 MIRROR_DIRECTORY="/debian"
-
-# User account (password prompted interactively by prepare-preseed.sh)
-USERNAME="labuser"
-USER_FULLNAME="Lab User"
-
-# Disk and boot (LAB ONLY - this will erase the disk)
-DISK="/dev/sda"
 BOOTDEV="default"
-
-# Packages (space/comma separated as appropriate for pkgsel/include)
 EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
-
-# Package selection (leave empty to install minimal set)
-# tasksel tasks: ssh-server, standard, etc.
 TASKSEL="ssh-server"
-# Packages to install (comma separated)
-EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates"
-# Run safe-upgrade after install?
 UPGRADE="safe-upgrade"

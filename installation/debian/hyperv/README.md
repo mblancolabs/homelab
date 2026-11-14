@@ -9,8 +9,8 @@ This bundle prepares a mostly unattended Debian 13 (Trixie) installation for a *
 - 4096 MB fixed startup memory
 - 60 GB dynamically expanding VHDX
 - Hyper-V Default Switch
-- Debian 13 amd64 netinst ISO
-- Installer sees the VM's only virtual disk as `/dev/sda` (configurable)
+- Debian 13 amd64 mini ISO (or another ISO with the same layout)
+- Installer target disk must be set explicitly via `DISK`
 
 ## What it configures
 
@@ -18,8 +18,8 @@ This bundle prepares a mostly unattended Debian 13 (Trixie) installation for a *
 - Locale/keyboard/time zone: configurable
 - Network: DHCP / automatic interface selection
 - User account: configurable username/full name (root login disabled; user added to `sudo` group)
-- Tasks: SSH server only (the `standard` tasksel collection is omitted)
-- Explicit packages: `sudo`, `openssh-server`, `curl`, `ca-certificates`, `git`, `vim-tiny` (configurable via `EXTRA_PACKAGES`)
+- Tasks: configurable via `TASKSEL` (default: `ssh-server`; the `standard` tasksel collection is not selected by default)
+- Explicit packages and upgrade policy: configurable via `EXTRA_PACKAGES` and `UPGRADE`
 - Debian's essential base system is still installed; add further utilities explicitly as the lab needs them
 - No desktop environment
 - Standard (unencrypted) guided atomic partitioning
@@ -27,13 +27,13 @@ This bundle prepares a mostly unattended Debian 13 (Trixie) installation for a *
 
 ## Destructive-disk warning
 
-**The preseed deliberately selects the target disk (default `/dev/sda`) and automatically confirms partitioning. It will erase that disk.**
+**The preseed requires an explicit lab target disk (`DISK`) and automatically confirms partitioning. It will erase that disk.**
 
 Use it only after creating a new VHDX and confirming in Hyper-V Settings that this is the VM's only attached hard disk. Do not reuse this exact disk-selection setting on physical hardware or on a VM with additional disks.
 
 The `atomic` recipe lets Debian create the standard layout for the detected UEFI installation. This is a lab baseline, not the eventual production LUKS layout.
 
-The explicit package list installs `sudo` and `openssh-server`; the only selected tasksel task is `ssh-server`. The broader `standard` tasksel collection is intentionally omitted. The Debian Installer `late_command` runs `usermod -aG sudo <USERNAME>` inside the target system so the configured account is a member of the `sudo` group after installation.
+The explicit package list installs `sudo` and `openssh-server`; the selected tasksel task(s) come from `TASKSEL`, and `UPGRADE` controls the post-install upgrade. The broader `standard` tasksel collection is not selected by default. The Debian Installer `late_command` runs `usermod -aG sudo <USERNAME>` inside the target system so the configured account is a member of the `sudo` group after installation.
 
 ## Customize and generate the preseed safely
 
@@ -43,7 +43,7 @@ The repository contains only commit-safe files (`preseed.cfg.example`, `preseed.
    ```bash
    cp preseed.conf.example preseed.conf
    ```
-2. Edit `preseed.conf` to change locale, keyboard, timezone, hostname, domain, username, full name, mirror, disk, boot device, or extra packages. You can also override with environment variables (e.g. `USERNAME=foo HOSTNAME=bar ./prepare-preseed.sh`).
+2. Edit `preseed.conf` and replace every `REPLACE_WITH_*` placeholder, especially the required hostname, timezone, username, full name and lab disk. You can also override with environment variables (e.g. `TARGET_HOSTNAME=lab01 DISK=/dev/sdb ./prepare-preseed.sh`); environment values take precedence over `preseed.conf`. `TARGET_HOSTNAME` is used instead of `HOSTNAME` because Bash sets `HOSTNAME` automatically; existing local configs must rename `HOSTNAME` to `TARGET_HOSTNAME` and `USERNAME`/`USER_FULLNAME` to `TARGET_USERNAME`/`TARGET_USER_FULLNAME`.
 3. Generate the preseed:
    ```bash
    chmod +x prepare-preseed.sh
@@ -71,7 +71,7 @@ Notes:
 
 ## Load it in the Debian installer
 
-1. Attach the official Debian 13 amd64 netinst ISO to the VM's virtual DVD drive.
+1. Attach the Debian 13 amd64 ISO you intend to install to the VM's virtual DVD drive.
 2. Start the VM and select the **Install** (text installer) entry.
 3. At the installer boot menu, press `Esc` or `Tab` as appropriate for the menu to edit boot parameters.
 4. Add a boot parameter that loads the preseed file (see HTTP instructions above).
@@ -121,15 +121,17 @@ Then perform the baseline update and checkpoint procedure from the project VM gu
 
 You can build a custom ISO with the preseed injected and a new boot entry, so the installer doesn't need a network HTTP server.
 
-1. Ensure dependencies are installed: `xorriso`, `curl`, `wget`, `sha256sum`. (On Debian/Ubuntu: `sudo apt install xorriso curl wget coreutils`)
+1. Ensure dependencies are installed: `7z`, `cpio`, `curl`, `fakeroot`, `gzip`, `xorriso`. (On Debian/Ubuntu: `sudo apt install p7zip-full cpio curl fakeroot gzip xorriso`)
 2. (Optional) Copy `preseed.conf.example` to `preseed.conf` and customize values.
-3. Run the script:
+3. Run the script as a normal user:
    ```bash
    ./make-preseed-iso.sh
    ```
    - If `preseed.cfg` is missing, it will call `prepare-preseed.sh` to generate it.
-   - If no local ISO is present, it downloads the latest Debian 13 amd64 netinst from the official `cdimage.debian.org`.
+   - If no local ISO is present, it downloads the Debian 13 amd64 mini ISO from `deb.debian.org` unless `ISO_URL` and `ISO_FILE` override it.
    - It extracts the ISO, copies `preseed.cfg` to the root as `preseed.cfg`, adds a new GRUB menu entry "Install Debian with preseed (unattended)", and repacks as `*-preseed.iso` (gitignored).
+   - The output is written to `debian-trixie-mini-<hostname>-<username>-preseed.iso` in this directory unless `OUTPUT_ISO` is set.
+   - `fakeroot` is used to preserve device nodes in the initrd without requiring root. If `fakeroot` is unavailable, run the script as root.
 4. Attach the custom `*-preseed.iso` to your Hyper-V Gen2 VM and boot. Select the new unattended entry.
 
 **Notes:**
@@ -137,4 +139,4 @@ You can build a custom ISO with the preseed injected and a new boot entry, so th
 - The custom ISO contains your generated `preseed.cfg` (with password hash) — keep it private and delete when done.
 - Downloaded and custom ISOs are gitignored.
 
-**Note (mini.iso):** By default the script downloads `mini.iso` (~64MB) from `deb.debian.org` (Debian Trixie netboot). If you prefer the larger netinst ISO, set `ISO_TYPE=netinst`. The mini.iso uses different kernel/initrd paths (`/linux`, `/initrd.gz`) which the script handles.
+**Note (mini.iso):** By default the script downloads `mini.iso` (~64MB) from `deb.debian.org` (Debian Trixie netboot). Set `ISO_URL` and `ISO_FILE` to use another ISO with the same mini-ISO layout. The script does not currently support the larger netinst ISO layout.

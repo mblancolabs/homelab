@@ -4,116 +4,165 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="${SCRIPT_DIR}/preseed.cfg.example"
 OUTPUT="${SCRIPT_DIR}/preseed.cfg"
-CONF_EXAMPLE="${SCRIPT_DIR}/preseed.conf.example"
 CONF_FILE="${SCRIPT_DIR}/preseed.conf"
 
-if [[ ! -f "$TEMPLATE" ]]; then
-  echo "ERROR: Missing template: $TEMPLATE" >&2
+fail() {
+  echo "ERROR: $*" >&2
   exit 1
+}
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    fail "Required command not found: $1"
+  fi
+}
+
+if [[ ! -f "$TEMPLATE" ]]; then
+  fail "Missing template: $TEMPLATE"
 fi
 
 if [[ -e "$OUTPUT" ]]; then
-  echo "ERROR: $OUTPUT already exists. Move it aside or remove it deliberately first." >&2
-  exit 1
+  fail "$OUTPUT already exists. Move it aside or remove it deliberately first."
 fi
 
-if ! command -v openssl >/dev/null 2>&1; then
-  echo "ERROR: OpenSSL is required." >&2
-  exit 1
-fi
+require_cmd openssl
 
-# Defaults
-LOCALE="${LOCALE:-en_US.UTF-8}"
-KEYMAP="${KEYMAP:-us}"
-HOSTNAME="${HOSTNAME:-debian-lab}"
-DOMAIN="${DOMAIN:-}"
-TIMEZONE="${TIMEZONE:-Europe/Madrid}"
-MIRROR_COUNTRY="${MIRROR_COUNTRY:-manual}"
-MIRROR_HOSTNAME="${MIRROR_HOSTNAME:-deb.debian.org}"
-MIRROR_DIRECTORY="${MIRROR_DIRECTORY:-/debian}"
-USERNAME="${USERNAME:-labuser}"
-USER_FULLNAME="${USER_FULLNAME:-Lab User}"
-DISK="${DISK:-/dev/sda}"
-BOOTDEV="${BOOTDEV:-default}"
-EXTRA_PACKAGES="${EXTRA_PACKAGES:-sudo,openssh-server,curl,ca-certificates,git,vim-tiny}"
+# Capture environment values before loading the config file so that
+# environment overrides win over preseed.conf.
+ENV_LOCALE="${LOCALE-}"
+ENV_KEYMAP="${KEYMAP-}"
+ENV_TARGET_HOSTNAME="${TARGET_HOSTNAME-}"
+ENV_DOMAIN="${DOMAIN-}"
+ENV_TIMEZONE="${TIMEZONE-}"
+ENV_MIRROR_COUNTRY="${MIRROR_COUNTRY-}"
+ENV_MIRROR_HOSTNAME="${MIRROR_HOSTNAME-}"
+ENV_MIRROR_DIRECTORY="${MIRROR_DIRECTORY-}"
+ENV_TARGET_USERNAME="${TARGET_USERNAME-}"
+ENV_TARGET_USER_FULLNAME="${TARGET_USER_FULLNAME-}"
+ENV_DISK="${DISK-}"
+ENV_BOOTDEV="${BOOTDEV-}"
+ENV_EXTRA_PACKAGES="${EXTRA_PACKAGES-}"
+ENV_TASKSEL="${TASKSEL-}"
+ENV_UPGRADE="${UPGRADE-}"
 
-# Load user config if present
+LOCALE="en_US.UTF-8"
+KEYMAP="us"
+TARGET_HOSTNAME=""
+DOMAIN=""
+TIMEZONE=""
+MIRROR_COUNTRY="manual"
+MIRROR_HOSTNAME="deb.debian.org"
+MIRROR_DIRECTORY="/debian"
+TARGET_USERNAME=""
+TARGET_USER_FULLNAME=""
+DISK=""
+BOOTDEV="default"
+EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
+TASKSEL="ssh-server"
+UPGRADE="safe-upgrade"
+
 if [[ -f "$CONF_FILE" ]]; then
   # shellcheck disable=SC1090
   . "$CONF_FILE"
 fi
 
-# Env overrides
-LOCALE="${LOCALE_ENV:-${LOCALE}}"
-KEYMAP="${KEYMAP_ENV:-${KEYMAP}}"
-HOSTNAME="${HOSTNAME_ENV:-${HOSTNAME}}"
-DOMAIN="${DOMAIN_ENV:-${DOMAIN}}"
-TIMEZONE="${TIMEZONE_ENV:-${TIMEZONE}}"
-MIRROR_COUNTRY="${MIRROR_COUNTRY_ENV:-${MIRROR_COUNTRY}}"
-MIRROR_HOSTNAME="${MIRROR_HOSTNAME_ENV:-${MIRROR_HOSTNAME}}"
-MIRROR_DIRECTORY="${MIRROR_DIRECTORY_ENV:-${MIRROR_DIRECTORY}}"
-USERNAME="${USERNAME_ENV:-${USERNAME}}"
-USER_FULLNAME="${USER_FULLNAME_ENV:-${USER_FULLNAME}}"
-DISK="${DISK_ENV:-${DISK}}"
-BOOTDEV="${BOOTDEV_ENV:-${BOOTDEV}}"
-EXTRA_PACKAGES="${EXTRA_PACKAGES_ENV:-${EXTRA_PACKAGES}}"
+LOCALE="${ENV_LOCALE:-$LOCALE}"
+KEYMAP="${ENV_KEYMAP:-$KEYMAP}"
+TARGET_HOSTNAME="${ENV_TARGET_HOSTNAME:-$TARGET_HOSTNAME}"
+DOMAIN="${ENV_DOMAIN:-$DOMAIN}"
+TIMEZONE="${ENV_TIMEZONE:-$TIMEZONE}"
+MIRROR_COUNTRY="${ENV_MIRROR_COUNTRY:-$MIRROR_COUNTRY}"
+MIRROR_HOSTNAME="${ENV_MIRROR_HOSTNAME:-$MIRROR_HOSTNAME}"
+MIRROR_DIRECTORY="${ENV_MIRROR_DIRECTORY:-$MIRROR_DIRECTORY}"
+TARGET_USERNAME="${ENV_TARGET_USERNAME:-$TARGET_USERNAME}"
+TARGET_USER_FULLNAME="${ENV_TARGET_USER_FULLNAME:-$TARGET_USER_FULLNAME}"
+DISK="${ENV_DISK:-$DISK}"
+BOOTDEV="${ENV_BOOTDEV:-$BOOTDEV}"
+EXTRA_PACKAGES="${ENV_EXTRA_PACKAGES:-$EXTRA_PACKAGES}"
+TASKSEL="${ENV_TASKSEL:-$TASKSEL}"
+UPGRADE="${ENV_UPGRADE:-$UPGRADE}"
 
-if [[ -z "$USERNAME" || ! "$USERNAME" =~ ^[a-z][-a-z0-9_]*$ ]]; then
-  echo "ERROR: USERNAME must be a valid Linux username." >&2
-  exit 1
-fi
+require_value() {
+  local name="$1"
+  local value="$2"
+  [[ -n "$value" ]] || fail "$name must be set via environment or $CONF_FILE."
+  [[ "$value" != REPLACE_WITH_* ]] || fail "$name still contains a REPLACE_WITH_* placeholder."
+}
+
+require_value TARGET_HOSTNAME "$TARGET_HOSTNAME"
+require_value TIMEZONE "$TIMEZONE"
+require_value TARGET_USERNAME "$TARGET_USERNAME"
+require_value TARGET_USER_FULLNAME "$TARGET_USER_FULLNAME"
+require_value DISK "$DISK"
+
+[[ "$TARGET_HOSTNAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || fail "TARGET_HOSTNAME is not a valid hostname: $TARGET_HOSTNAME"
+[[ "$DOMAIN" =~ ^[A-Za-z0-9.-]*$ ]] || fail "DOMAIN contains invalid characters: $DOMAIN"
+[[ "$TIMEZONE" =~ ^[A-Za-z0-9_+/-]+$ ]] || fail "TIMEZONE is not a valid timezone name: $TIMEZONE"
+[[ "$LOCALE" =~ ^[A-Za-z0-9._@-]+$ ]] || fail "LOCALE contains invalid characters: $LOCALE"
+[[ "$KEYMAP" =~ ^[A-Za-z0-9._+-]+$ ]] || fail "KEYMAP contains invalid characters: $KEYMAP"
+[[ "$MIRROR_COUNTRY" =~ ^[A-Za-z0-9._[:space:]-]+$ ]] || fail "MIRROR_COUNTRY contains invalid characters: $MIRROR_COUNTRY"
+[[ "$MIRROR_HOSTNAME" =~ ^[A-Za-z0-9.-]+$ ]] || fail "MIRROR_HOSTNAME is not a valid hostname: $MIRROR_HOSTNAME"
+[[ "$MIRROR_DIRECTORY" =~ ^/[A-Za-z0-9._/-]*$ ]] || fail "MIRROR_DIRECTORY must be an absolute path: $MIRROR_DIRECTORY"
+[[ "$TARGET_USERNAME" =~ ^[a-z][-a-z0-9_]*$ ]] || fail "TARGET_USERNAME must be a valid Linux username."
+[[ "$TARGET_USER_FULLNAME" != *'|'* && "$TARGET_USER_FULLNAME" != *'&'* && "$TARGET_USER_FULLNAME" != *\\* && "$TARGET_USER_FULLNAME" != *$'\n'* ]] || fail "TARGET_USER_FULLNAME contains unsupported characters."
+[[ "$DISK" =~ ^/dev/[A-Za-z0-9._/-]+$ ]] || fail "DISK must be an absolute /dev path: $DISK"
+[[ "$BOOTDEV" =~ ^[A-Za-z0-9._/-]+$ ]] || fail "BOOTDEV contains invalid characters: $BOOTDEV"
+[[ "$EXTRA_PACKAGES" =~ ^[A-Za-z0-9+.-]+(,[A-Za-z0-9+.-]+)*$ ]] || fail "EXTRA_PACKAGES must be a comma-separated package list."
+[[ "$TASKSEL" =~ ^[A-Za-z0-9+.-]+(,[A-Za-z0-9+.-]+)*$ ]] || fail "TASKSEL must be a comma-separated task list."
+[[ "$UPGRADE" == "none" || "$UPGRADE" == "safe-upgrade" || "$UPGRADE" == "full-upgrade" ]] || fail "UPGRADE must be one of: none, safe-upgrade, full-upgrade."
 
 echo "Using configuration:"
-echo "  Hostname: $HOSTNAME${DOMAIN:+.$DOMAIN}"
+echo "  Hostname: $TARGET_HOSTNAME${DOMAIN:+.$DOMAIN}"
 echo "  Locale/Keymap: $LOCALE / $KEYMAP"
 echo "  Timezone: $TIMEZONE"
-echo "  User: $USERNAME ($USER_FULLNAME)"
+echo "  User: $TARGET_USERNAME ($TARGET_USER_FULLNAME)"
 echo "  Disk: $DISK (LAB ONLY - WILL BE ERASED)"
 echo "  Packages: $EXTRA_PACKAGES"
+echo "  Tasksel: $TASKSEL"
+echo "  Upgrade: $UPGRADE"
 echo ""
 
-read -r -s -p "Choose the $USERNAME password: " PASSWORD
+read -r -s -p "Choose the $TARGET_USERNAME password: " PASSWORD
 printf '\n'
-read -r -s -p "Confirm the $USERNAME password: " PASSWORD_CONFIRM
+read -r -s -p "Confirm the $TARGET_USERNAME password: " PASSWORD_CONFIRM
 printf '\n'
 
 if [[ -z "$PASSWORD" || "$PASSWORD" != "$PASSWORD_CONFIRM" ]]; then
   unset PASSWORD PASSWORD_CONFIRM
-  echo "ERROR: Passwords are empty or do not match." >&2
-  exit 1
+  fail "Passwords are empty or do not match."
 fi
 
 HASH="$(printf '%s' "$PASSWORD" | openssl passwd -6 -stdin)"
 unset PASSWORD PASSWORD_CONFIRM
 
 if [[ -z "$HASH" ]]; then
-  echo "ERROR: Could not generate password hash." >&2
-  exit 1
+  fail "Could not generate password hash."
 fi
 
 sed \
   -e "s|__LOCALE__|${LOCALE}|g" \
   -e "s|__KEYMAP__|${KEYMAP}|g" \
-  -e "s|__HOSTNAME__|${HOSTNAME}|g" \
+  -e "s|__HOSTNAME__|${TARGET_HOSTNAME}|g" \
   -e "s|__DOMAIN__|${DOMAIN}|g" \
   -e "s|__TIMEZONE__|${TIMEZONE}|g" \
   -e "s|__MIRROR_COUNTRY__|${MIRROR_COUNTRY}|g" \
   -e "s|__MIRROR_HOSTNAME__|${MIRROR_HOSTNAME}|g" \
   -e "s|__MIRROR_DIRECTORY__|${MIRROR_DIRECTORY}|g" \
-  -e "s|__USERNAME__|${USERNAME}|g" \
-  -e "s|__USER_FULLNAME__|${USER_FULLNAME}|g" \
+  -e "s|__USERNAME__|${TARGET_USERNAME}|g" \
+  -e "s|__USER_FULLNAME__|${TARGET_USER_FULLNAME}|g" \
   -e "s|__DISK__|${DISK}|g" \
   -e "s|__BOOTDEV__|${BOOTDEV}|g" \
   -e "s|__EXTRA_PACKAGES__|${EXTRA_PACKAGES}|g" \
+  -e "s|__TASKSEL__|${TASKSEL}|g" \
+  -e "s|__UPGRADE__|${UPGRADE}|g" \
   -e "s|__USER_PASSWORD_HASH__|${HASH}|g" \
   "$TEMPLATE" > "$OUTPUT"
 
 chmod 600 "$OUTPUT"
 
-if grep -q '__[A-Z_]\+__' "$OUTPUT"; then
-  rm -f "$OUTPUT"
-  echo "ERROR: Some placeholders were not replaced." >&2
-  exit 1
+if grep -qE '__[A-Z0-9_]+__' "$OUTPUT"; then
+  rm -f -- "$OUTPUT"
+  fail "Some placeholders were not replaced."
 fi
 
 echo "Created $OUTPUT with permissions 600."

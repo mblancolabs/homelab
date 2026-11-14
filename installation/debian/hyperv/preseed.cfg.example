@@ -29,7 +29,6 @@ d-i passwd/username string __USERNAME__
 d-i passwd/user-password-crypted password __USER_PASSWORD_HASH__
 
 #### Clock and partitioning
-d-i clock-setup/utc boolean true
 d-i partman-auto/disk string __DISK__
 d-i partman-partitioning/default_label string gpt
 d-i partman-auto/method string regular
@@ -41,9 +40,9 @@ d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
 
 #### Base system and packages
-tasksel tasksel/first multiselect ssh-server
+tasksel tasksel/first multiselect __TASKSEL__
 d-i pkgsel/include string __EXTRA_PACKAGES__
-d-i pkgsel/upgrade select safe-upgrade
+d-i pkgsel/upgrade select __UPGRADE__
 # Add the installer-created account to the sudo group after sudo is installed.
 d-i preseed/late_command string in-target usermod -aG sudo __USERNAME__
 popularity-contest popularity-contest/participate boolean false
