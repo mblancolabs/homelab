@@ -21,10 +21,15 @@ inventory/group_vars/all.yml
 Thumbs.db
 
 # Generated Debian Installer preseed (contains a password hash)
-installation/debian/hyperv/preseed.cfg
+installation/debian/lab-vm/preseed.cfg
+installation/debian/lab-vm/preseed-*.cfg
 
-# User override config for Hyper-V preseed generator
-installation/debian/hyperv/preseed.conf
+# User override config for the lab VM preseed generator
+installation/debian/lab-vm/preseed.conf
 
 # Debian installation ISOs (downloaded/custom)
-installation/debian/hyperv/*.iso
+installation/debian/lab-vm/*.iso
+
+# Disposable QEMU/KVM lab VM disk images and per-VM UEFI variable store
+installation/debian/lab-vm/*.qcow2
+installation/debian/lab-vm/*OVMF_VARS*.fd

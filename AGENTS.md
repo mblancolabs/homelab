@@ -52,9 +52,10 @@ Do not claim a task is complete when tests were not run or when production behav
 
 ## Debian installer boundary
 
-- Treat `installation/debian/hyperv/` as a disposable Hyper-V lab installer only.
+- Treat `installation/debian/lab-vm/` as a disposable lab installer only. It targets Hyper-V and QEMU/KVM lab VMs, never production hardware.
 - Before using it, verify the VM has exactly one intended virtual disk; its preseed requires an explicit target disk and automatically confirms partitioning.
+- The target device name depends on the disk bus (`/dev/sda` on Hyper-V IDE/SCSI, `/dev/vda` on QEMU virtio-blk). Never assume the name; match it to the hypervisor and verify.
 - Never reuse this preseed unchanged on physical hardware or a VM with additional disks.
-- Never commit the generated `installation/debian/hyperv/preseed.cfg`; it contains a password hash and is ignored by Git.
+- Never commit the generated `installation/debian/lab-vm/preseed.cfg` or `preseed-*.cfg` variants; they contain a password hash and are ignored by Git.
 - Do not describe the preseed as production-ready until it has been tested against the selected Debian ISO and VM hardware.
 - Keep production encryption/LUKS installation and recovery as a separately reviewed design.
