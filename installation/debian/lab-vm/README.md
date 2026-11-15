@@ -202,7 +202,7 @@ cp /usr/share/OVMF/OVMF_VARS_4M.fd "$OVMF_VARS_FILE"
 - `32G` is the guest's maximum capacity, not host disk usage: qcow2 files are sparse, so a fresh image occupies roughly 200 KiB and grows only as the guest writes. After a base server install the documented VM used about 2 GiB. The size is your choice; about 8-10 GB is the practical minimum for this preseed, and the image can be grown later with `qemu-img resize`, but not shrunk, so start modest if unsure.
 - `"$OVMF_VARS_FILE"` must be a **per-VM copy** of the UEFI variable store: it holds this VM's NVRAM boot entries. Never share it between VMs, and reuse the same file on every start or the saved boot entries are lost.
 
-Both QEMU artifacts are gitignored.
+Both QEMU artifacts are gitignored. The optional `start-lab-vm.sh` helper can do this step for you with `--create`.
 
 ### Install (boot the ISO)
 
@@ -257,6 +257,29 @@ Variations:
 - **Different or additional host port:** every running VM needs its own local port. Check with `ss -ltn` before starting, then change `hostfwd=tcp:127.0.0.1:2222-:22` to another local port; the guest port stays `22`.
 - **Find a backgrounded VM:** `pgrep -af qemu-system-x86_64`.
 - **Shut down:** run `sudo poweroff` in the guest. Close the window only after the guest has halted, and never kill QEMU during a disk write.
+
+### Start script
+
+`start-lab-vm.sh` in this directory builds the same QEMU command from options or environment variables, so a VM can be started without copying a long command line:
+
+```bash
+./start-lab-vm.sh --help                            # all options and environment variables
+./start-lab-vm.sh --create --install "$PRESEED_ISO"  # new VM: create storage, then install
+./start-lab-vm.sh                                   # graphical window, SSH on 127.0.0.1:2222
+./start-lab-vm.sh --headless --daemonize            # background VM, SSH only
+./start-lab-vm.sh --vnc :2 --port 2223              # second VM beside the first
+./start-lab-vm.sh --install "$PRESEED_ISO"          # unattended reinstall, warns first
+```
+
+Behaviour worth knowing:
+
+- It detects `/dev/kvm`; without access to it the script warns and falls back to software emulation instead of failing silently.
+- It refuses to start if the forwarded host port is already taken, which is the usual failure when a second VM is launched with the default port.
+- The ISO is only attached with `--install`, which prints a repartition warning and adds `-no-reboot`. The normal start path never touches the ISO.
+- `--create` only creates what is missing and never overwrites an existing disk image or variable store. If it had to create the disk, the script stops and asks you to add `--install`, rather than booting an empty VM.
+- Extra QEMU arguments can be appended after `--`, for example `--headless -- -S` to prepare a VM without running it.
+- Settings can be given as environment variables instead of options, e.g. `SSH_PORT=2223 ./start-lab-vm.sh --headless`. Options take precedence.
+- `DISK_SIZE` defaults to `32G` and is only used by `--create`.
 
 ### After first boot
 
