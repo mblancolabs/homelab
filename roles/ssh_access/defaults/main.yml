@@ -21,15 +21,17 @@ ssh_access_sudoers_dir: /etc/sudoers.d
 ssh_access_sudoers_filename: ssh-access-automation
 ssh_access_visudo_bin: /usr/sbin/visudo
 
-# Phase-2 admin password locking runs explicit literal commands
-# ('sudo -n usermod -L <admin>') without become, because Ansible's become
-# wrapper cannot match a wildcard-free literal sudoers specification (ADR-012).
-ssh_access_usermod_bin: /usr/sbin/usermod
-ssh_access_sudo_bin: /usr/bin/sudo
+# Human administrator passwords are deliberately retained for console and
+# passworded sudo. SSH password authentication is disabled in sshd instead.
+# The former lock phase is rejected if an old private vars file still enables
+# it.
+ssh_access_lock_admin_passwords: false
 
-# Policy toggles. The approval and fail-closed gates below are NOT enabled by
-# default: the role refuses to change SSH access until they are attested.
-ssh_access_lock_admin_passwords: true
+# Optional literal NOPASSWD commands for explicitly reviewed, non-become
+# automation tasks. Empty means no sudoers file; normal Ansible administration
+# uses a human administrator with passworded sudo.
+ssh_access_sudoers_commands: []
+
 ssh_access_exclusive_authorized_keys: true
 ssh_access_max_auth_tries: 3
 ssh_access_allow_users: []

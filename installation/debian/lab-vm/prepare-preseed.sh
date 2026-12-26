@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="${SCRIPT_DIR}/preseed.cfg.example"
-OUTPUT="${SCRIPT_DIR}/preseed.cfg"
+OUTPUT="${PRESEED_OUTPUT:-${SCRIPT_DIR}/preseed.cfg}"
 CONF_FILE="${SCRIPT_DIR}/preseed.conf"
 
 fail() {
@@ -19,6 +20,16 @@ require_cmd() {
 
 if [[ ! -f "$TEMPLATE" ]]; then
   fail "Missing template: $TEMPLATE"
+fi
+
+[[ "$OUTPUT" == /* ]] || fail "PRESEED_OUTPUT must be an absolute path."
+[[ "$OUTPUT" != *"REPLACE_WITH_"* ]] || fail "PRESEED_OUTPUT contains a placeholder."
+require_cmd realpath
+OUTPUT="$(realpath -m -- "$OUTPUT")"
+if [[ "$OUTPUT" == "${SCRIPT_DIR}/"* ]]; then
+  require_cmd git
+  git -C "$SCRIPT_DIR" check-ignore -q -- "$OUTPUT" || \
+    fail "Generated preseed inside the repository must be gitignored: $OUTPUT"
 fi
 
 if [[ -e "$OUTPUT" ]]; then
@@ -58,7 +69,7 @@ TARGET_USERNAME=""
 TARGET_USER_FULLNAME=""
 DISK=""
 BOOTDEV="default"
-EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
+EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny,python3,python3-apt"
 TASKSEL="ssh-server"
 UPGRADE="safe-upgrade"
 AUTHORIZED_KEYS_FILE=""
@@ -123,12 +134,15 @@ if [[ -n "$AUTHORIZED_KEYS_FILE" ]]; then
   [[ "$AUTHORIZED_KEYS_FILE" != REPLACE_WITH_* ]] || fail "AUTHORIZED_KEYS_FILE still contains a REPLACE_WITH_* placeholder."
   [[ -f "$AUTHORIZED_KEYS_FILE" && -r "$AUTHORIZED_KEYS_FILE" ]] || fail "AUTHORIZED_KEYS_FILE not found or unreadable: $AUTHORIZED_KEYS_FILE"
   require_cmd base64
+  require_cmd ssh-keygen
   while IFS= read -r key_line || [[ -n "$key_line" ]]; do
     [[ -z "$key_line" || "$key_line" == \#* ]] && continue
     [[ "$key_line" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [^[:space:]]*)?$ ]] || \
       fail "AUTHORIZED_KEYS_FILE contains an invalid or non-Ed25519 public key line."
     [[ "$key_line" != *"PRIVATE KEY"* && "$key_line" != *"REPLACE_WITH_"* ]] || \
       fail "AUTHORIZED_KEYS_FILE contains private key material or a placeholder."
+    ssh-keygen -lf /dev/stdin >/dev/null 2>&1 <<< "$key_line" || \
+      fail "AUTHORIZED_KEYS_FILE contains a malformed Ed25519 public key."
   done < "$AUTHORIZED_KEYS_FILE"
   grep -qE '^ssh-ed25519 ' "$AUTHORIZED_KEYS_FILE" || \
     fail "AUTHORIZED_KEYS_FILE does not contain an Ed25519 public key."

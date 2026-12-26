@@ -5,9 +5,10 @@ Implemented:
 - `podman_base` — Podman/Quadlet prerequisites for the disposable
   Debian 13 lab baseline (ADR-011); see
   [`podman_base/README.md`](podman_base/README.md).
-- `ssh_access` — parameterized key-only SSH administration, dedicated
-  automation user with scoped `NOPASSWD`, and fail-closed approval/recovery
-  gates (ADR-012); design/static code only, no execution authorized; see
+- `ssh_access` — parameterized key-only SSH administration with human
+  console/sudo passwords retained, a key-only automation user with no default
+  sudo grant, and fail-closed approval/recovery gates (ADR-012). The revised
+  policy requires fresh T-013 approval and VM validation; see
   [`ssh_access/README.md`](ssh_access/README.md).
 
 Proposed future roles (not implemented yet):

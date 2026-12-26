@@ -16,7 +16,7 @@ decisions.
 | ADR-009 | Cloudflare Tunnel | Open (service discovery) |
 | ADR-010 | Monitoring | Proposed (discovery blocked) |
 | ADR-011 | Lab baseline scope | Accepted for lab only |
-| ADR-012 | SSH bootstrap and admin | Accepted (design only) |
+| ADR-012 | SSH bootstrap and admin | Accepted; revised policy retest pending |
 
 Status notes and next actions:
 
@@ -44,16 +44,15 @@ Status notes and next actions:
 - ADR-011: See `ADR-011-lab-baseline-automation-scope.md`. Implement a
   generic parameterized role/playbook; validate static checks and VM
   idempotence; keep production/hardware concerns out of scope. T-012 remains
-  paused pending approved first-time SSH bootstrap (ADR-012) and private
-  inventory/key provisioning.
-- ADR-012: See `ADR-012-ssh-bootstrap-and-administration.md`. Resolves the
-  first-time SSH bootstrap question in `docs/project-specification.md`,
-  section 8: preseed `authorized_keys` injection, per-admin Ed25519 keys
-  (passphrases recommended but optional), dedicated automation user with
-  scoped `NOPASSWD`, strict
-  key-only `sshd` policy with fail-closed gates, and snapshot plus console
-  recovery. Design/static code only; residual discovery, key custody and
-  production recovery questions remain open; each execution requires separate
+  paused until revised ADR-012 T-013 proves the human key plus passworded-sudo
+  administration path on the disposable VM.
+- ADR-012: See `ADR-012-ssh-bootstrap-and-administration.md`. Human admins use
+  SSH keys while retaining local passwords for console and sudo. Day-to-day
+  Ansible uses human passworded sudo; the key-only automation account has no
+  default sudo grant. The old phase-2 lock is removed, host targeting is
+  narrowed to `ssh_access`, and controller keys are per-host outside Git. The
+  2026-12-26 run is historical evidence for the superseded lock policy only;
+  revised T-013, production recovery and each execution require separate
   high-risk approval.
 
 ## ADR template

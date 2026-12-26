@@ -1,230 +1,143 @@
 # Change plan: disposable lab VM SSH bootstrap and key-only test (T-013)
 
-- Status: **DRAFT — NOT APPROVED. No execution authorized.**
-- Related: ADR-012, ADR-011, `roles/ssh_access/README.md`,
-  `tests/test-plan.md` (T-012, T-013).
-- Risk class: High risk (SSH). Requires specific explicit human approval for
-  this action and a separate approval from any production change.
+- Status: **REVISED POLICY — NEW EXECUTION NOT APPROVED**
+- Related: ADR-012, `docs/runbooks/ssh-lab-bootstrap.md`,
+  `roles/ssh_access/README.md`, `tests/test-plan.md`
+- Risk: High (SSH). Requires a new explicit approval for this revision.
 
-## 1. Objective and affected host(s)
+## 1. Objective and scope
 
-Validate the first-time authorized_keys bootstrap, `ssh_access` role,
-idempotence and rollback on the **disposable QEMU/KVM Debian 13 lab VM only**.
-Affected host: `<PRIVATE_LAB_INVENTORY_HOST>` from the untracked
-`inventory/lab.yml`. Never target physical or production hosts.
+Validate the revised key-only SSH policy on one disposable QEMU/KVM Debian 13
+VM: human local passwords remain valid for console and sudo, no phase-2 lock
+exists, and the automation account has no sudoers grant by default. Target only
+`<PRIVATE_LAB_INVENTORY_HOST>` in the untracked inventory. Never target a
+physical or production host.
 
-## 2. Exact commands/files and privilege level
+## 2. Commands, files and privileges
 
-All deployment-specific values come from untracked local files:
-`inventory/lab.yml`, `inventory/group_vars/lab_vms.yml`,
-`inventory/group_vars/ssh_access.yml`, `preseed.conf`,
-`installation/debian/lab-vm/authorized_keys`, and private Ed25519 key pairs
-outside Git. Replace every `REPLACE_WITH_*` placeholder before use.
+Private inputs: `inventory/lab.yml`, private group vars, `preseed.conf`,
+`authorized_keys`, per-human and per-host keys outside Git, and the verified
+installer SHA-256 digest. Replace every placeholder deliberately.
 
-Static rehearsal (workstation, no live host contact):
+Static and local unit rehearsal (no VM contact):
 
 ```bash
-source .venv/bin/activate && make check
+source .venv/bin/activate
+make check
 ANSIBLE_ROLES_PATH=roles \
 ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
 ansible-playbook -i inventory/lab.yml.example playbooks/ssh-access.yml --syntax-check
 ```
 
-1. Prepare **human administrator** Ed25519 key pairs (do not create an
-   automation key before installation):
-
-   ```bash
-   # From the repository root. Reuses existing keys on this computer when
-   # pointed to, or generates a new Ed25519 pair (passphrase optional,
-   # recommended; press Enter at the prompt to omit it).
-   scripts/prepare-admin-ssh-keys.sh \
-     -o "<PRIVATE_ABSOLUTE_AUTHORIZED_KEYS_PATH>" \
-     -p "<PRIVATE_ABSOLUTE_NEW_KEY_PATH>"
-   # If a passphrase was set, load it into ssh-agent for interactive Ansible runs:
-   # ssh-add "<PRIVATE_KEY_PATH>"
-   ```
-
-2. Drop the current password-only disposable VM and build a fresh
-   key-provisioned one (all artifacts below are gitignored; verify paths before
-   deleting):
-
-   ```bash
-   cd installation/debian/lab-vm
-   # Stop and remove the old disposable VM artifacts first.
-   rm -f -- "<OLD_DISK_IMAGE>" "<OLD_OVMF_VARS_FILE>" "<OLD_PRESEED_FILE>" \
-          "<OLD_PRESEED_ISO>" preseed.cfg
-   # AUTHORIZED_KEYS_FILE points at the helper's public-key output file.
-   AUTHORIZED_KEYS_FILE="<PRIVATE_ABSOLUTE_AUTHORIZED_KEYS_PATH>" \
-   DISK="<VERIFIED_LAB_DISK>" TARGET_HOSTNAME="REPLACE_WITH_HOSTNAME" \
-   TARGET_USERNAME="REPLACE_WITH_USERNAME" ./prepare-preseed.sh
-   PRESEED_FILE=preseed.cfg OUTPUT_ISO="<PRESEED_ISO>" ./make-preseed-iso.sh
-   ./start-lab-vm.sh --create --install "<PRESEED_ISO>"
-   ```
-
-3. Verify key-based login from the loopback forward and check the console
-   before continuing.
-
-Snapshot and recovery verification before any SSH change (VM powered off):
+Prepare or repair the disposable VM according to
+`docs/runbooks/ssh-lab-bootstrap.md`. If the historical run left its admin
+locked, restore the pre-lock snapshot or rebuild; do not run the old phase-2
+command. Build ISO media with verified input:
 
 ```bash
 cd installation/debian/lab-vm
-qemu-img snapshot -c "<SNAPSHOT_NAME>" "<DISK_IMAGE>"
-qemu-img snapshot -l "<DISK_IMAGE>"
-# Start the VM with ./start-lab-vm.sh and verify the GUI/VNC console login
-# works before continuing.
+AUTHORIZED_KEYS_FILE="<PRIVATE_AUTHORIZED_KEYS>" ./prepare-preseed.sh
+ISO_SHA256="<VERIFIED_MINI_ISO_SHA256>" \
+  PRESEED_FILE=preseed.cfg OUTPUT_ISO="<PRESEED_ISO>" \
+  ./make-preseed-iso.sh
+./start-lab-vm.sh --create --install "<PRESEED_ISO>"
 ```
 
-Approved apply — phase 1 connects as the key-provisioned human admin with
-passworded sudo (the automation user and its key do not yet exist; only after
-section 5 and section 8 are satisfied). The role generates the automation
-key pair on the controller at `ssh_access_automation_private_key_path` unless
-`ssh_access_automation_authorized_keys` supplies one. Ansible skips `command`
-tasks in check mode, so on a fresh controller the first run must be a real
-apply (it creates the automation key); `--check --diff` is only meaningful
-once that key exists:
+Before any SSH change, verify console password login and `sudo -v && sudo -n
+true`, power off, create and list a fresh qcow2 snapshot, restart and prove a
+fresh human key login.
+
+Open the approval window in section 10 and set both recovery/management
+attestations true only for this host and window. Apply through the human admin:
 
 ```bash
 source .venv/bin/activate
-# First (real) apply: prompts once for the admin sudo password
-# (--ask-become-pass) and, if enabled, the optional automation key passphrase.
 ANSIBLE_ROLES_PATH=roles \
 ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
-  --ask-become-pass
-# Idempotence: a second real apply must report zero changed tasks.
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
-  --ask-become-pass
-# Optional no-change rehearsal for any later apply (key already exists):
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
-  --check --diff --ask-become-pass
-# If a passphrase was set on the generated automation key, load it for phase 2.
-# ssh-add "<PRIVATE_AUTOMATION_KEY_PATH>"
-# To omit the passphrase prompt entirely, set
-# ssh_access_automation_key_prompt_passphrase: false in private vars.
+  --limit <PRIVATE_LAB_INVENTORY_HOST> --ask-become-pass
 ```
 
-Phase 2 (connecting as `ssh_access_automation_user`; the role dispatches to
-the lock-only path and runs explicit `sudo -n /usr/sbin/usermod -L <admin>`
-argv without become). Extra vars are required: the inventory's host-level
-`ansible_user` outranks the CLI `-u` flag, so the connection user must be
-overridden with `-e`, and the automation key must be passed explicitly
-unless an `ssh-agent` already holds it:
+The first apply must be real if it generates the controller key. Run the same
+command again and require `changed=0`. There is no phase 2. If the admin key is
+not in an agent, add `-e ansible_ssh_private_key_file=<PRIVATE_ADMIN_KEY>`.
+The generated automation key is needed only for direct automation login probes.
 
-```bash
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml \
-  -e "ansible_user=<AUTOMATION_USER>" \
-  -e "ansible_ssh_private_key_file=<PRIVATE_AUTOMATION_KEY_PATH>" \
-  playbooks/ssh-access.yml
-```
+Phase 1 uses human key authentication and passworded sudo. No `sshpass`, SSH
+password fallback or direct-WAN exposure is allowed.
 
-Privileges: phase 1 uses Ansible `become: true` (root) on the lab VM via the
-human admin's passworded sudo; phase 2 runs without become, using only the
-reviewed scoped `NOPASSWD` sudoers rule; normal user privileges on the
-workstation for QEMU/snapshot operations. No `sshpass`, no password-based SSH,
-no direct-WAN exposure.
+## 3. Verified state and assumptions
 
-## 3. Verified current state and assumptions
+- The target is a disposable key-provisioned VM with `python3`, `python3-apt`,
+  `sudo` and `openssh-server`.
+- SSH is reachable only through the reviewed loopback QEMU forward.
+- The revised role has static/unit checks but no integration evidence yet.
+- The old execution evidence is historical and does not satisfy this plan.
 
-- Lab VM is created by `prepare-preseed.sh` with an installer-created admin
-  user, a password hash in gitignored `preseed.cfg`, membership in `sudo`, and
-  `openssh-server`; SSH is exposed only through the loopback-bound QEMU
-  forward documented in `installation/debian/lab-vm/README.md`.
-- No public key, private inventory or private vars exist in the repository.
-- The `ssh_access` role has passed static checks only; no VM apply has run.
-- The current password-only VM is dropped and replaced with a fresh
-  key-provisioned install (step 2 above) so no temporary password SSH step is
-  needed. A separately approved console/OOB key installation remains the only
-  alternative for an already-installed VM.
+## 4. Expected effect
 
-## 4. Expected effect and service impact
+- Existing human admins retain their password hashes, console access and
+  passworded sudo while their exact reviewed SSH keys are managed.
+- A dedicated automation account receives a locked local password and reviewed
+  key. Empty `ssh_access_sudoers_commands` leaves no sudoers file and removes
+  the legacy lock-only managed file.
+- The validated key-only drop-in is installed and SSH is reloaded once only if
+  effective policy checks pass. No firewall, storage, mount or network-forward
+  changes are made.
 
-- Creates the dedicated automation user/group with a locked password during
-  the **first role apply** (phase 1), generates its controller-side Ed25519
-  key pair with an optional passphrase (or installs supplied keys) and
-  installs the reviewed scoped `NOPASSWD` sudoers file validated by
-  `visudo -cf`.
-- Adds human admin users to the configured admin group and installs their
-  Ed25519 keys in phase 1; locks their passwords in **phase 2** once connected
-  as the automation user, executing explicit
-  `sudo -n /usr/sbin/usermod -L <admin>` argv with `become: false` (the
-  reviewed scoped sudoers list contains the matching literal
-  `usermod -L <admin>` entry), so phase 1 passworded sudo remains functional.
-- Installs the `sshd` drop-in with key-only settings and `AllowGroups`;
-  `sshd -t`, `sshd -T` and the handler chain gate the service reload.
-- Service impact: one brief `ssh` reload; console remains available. No
-  firewall, routing, storage, mount or network-forward changes.
+## 5. Recovery point and independent access
 
-## 5. Backup/recovery point and independent recovery access
+- Fresh powered-off qcow2 snapshot listed before apply.
+- QEMU GUI/VNC console independently verified with the human password and sudo
+  before apply; record the verification in the approval.
+- Preferred rollback is snapshot restore or rebuild. Soft file revert does not
+  undo keys or accounts and must not be treated as complete rollback.
 
-- Recovery point: fresh powered-off qcow2 snapshot created and listed in
-  section 2 immediately before the apply.
-- Independent recovery access: QEMU GUI/VNC console verified by logging in
-  before the SSH change (record the verification timestamp in the approval).
-- Note: after admin passwords are locked, console password login for those
-  accounts is unavailable; recovery uses the snapshot or rescue boot.
+## 6. Success criteria
 
-## 6. Validation and success criteria
+- Fresh human and automation key logins succeed.
+- Password-only SSH attempts are rejected for every human and the automation
+  account; expected effective policy and `sshd -t` pass.
+- Human console password login still succeeds **after apply**.
+- Human `sudo -v && sudo -n true` succeeds after apply over a fresh key session
+  and at the console.
+- The legacy lock-only sudoers file is absent and, with no optional commands,
+  `sudo -n true` as automation fails.
+- The second apply reports `changed=0`; no unintended network/storage changes
+  occur; snapshot rollback is demonstrated and access behavior verified.
 
-- `sshd -t` exits 0; `sshd -T` shows `passwordauthentication no`,
-  `kbdinteractiveauthentication no`, `permitrootlogin no`,
-  `pubkeyauthentication yes`, `permitemptypasswords no` and expected
-  `allowgroups`.
-- Key-based SSH login succeeds for the human admin and the automation user;
-  password authentication is rejected from the loopback forward.
-- `sudo -l` for the automation user shows only the reviewed scoped
-  `NOPASSWD` commands; human admin sudo still requires a password.
-- A second phase-1 apply (human admin connection) reports zero changed tasks;
-  a repeated phase-2 apply reports the lock task as `ok` with no host
-  modification (`usermod -L` is a no-op on an already-locked password).
-- Password login attempts for every managed admin are rejected from the
-  loopback forward after phase 2.
-- No unintended firewall, storage or network exposure changes.
+## 7. Rollback
 
-## 7. Rollback steps and verification
+Power off, run `qemu-img snapshot -a "<SNAPSHOT_NAME>" "<DISK_IMAGE>"`, list
+the snapshot, restart without `--install`, and verify pre-change console, sudo
+and SSH behavior. Any console repair or soft revert requires the same approved
+window and independent validation.
 
-Protected rollback (preferred): power off the VM, run
-`qemu-img snapshot -a "<SNAPSHOT_NAME>" "<DISK_IMAGE>"`, verify with
-`qemu-img snapshot -l`, restart without `--install`, and confirm pre-change
-SSH behavior from the console.
+## 8. Historical approval (closed)
 
-Soft rollback from the verified console (if only the SSH layer needs
-reverting): remove the managed `sshd` drop-in and sudoers file, run
-`sshd -t`, reload `ssh`, verify `sshd -T` and login behavior, and restore the
-admin password from the pre-change recovery record if needed. Verify that
-`authorized_keys` and sudoers state are as intended; do not assume a soft
-revert undoes all role changes.
+- [x] `T-013-LAB` / 2026-12-26 / project maintainer (approver identity
+      sanitized in this template). This approval covered the superseded lock
+      policy and is closed; it does not authorize the revised run. Historical
+      Git commits may still contain the original record and require review
+      before public publication.
 
-## 8. Explicit human approval
+## 9. Historical execution record (superseded policy)
 
-- [x] Approve this specific lab SSH change, snapshot, console verification
-      and rollback procedure: `T-013-LAB` / `2026-12-26` / `Manuel`.
-- [x] Confirm private key custody, `ssh_access.yml` values (including controller
-      key path or supplied automation key) and the reviewed
-      `ssh_access_sudoers_commands` list (including `usermod -L <admin>`).
-- [x] Confirm attestation variables are set only for this approved window.
+On 2026-12-26 the old implementation installed the automation account and
+key-only drop-in, verified its effective policy and zero-change reapplies, and
+then used phase 2 to lock the human password. Scoped `usermod -L` behavior and
+rollback of an exported snapshot copy were demonstrated. Commits `1183975` and
+`1a9a40e` fixed issues found during that run.
 
-## 9. Execution record (2026-12-26, T-013-LAB)
+That result is retained to explain the ADR revision. It is not evidence that
+human console/sudo access works, that the current role is idempotent, or that
+the legacy sudoers file is removed. No current approval or validation claim is
+derived from it.
 
-- Fresh key-provisioned install from the updated preseed (python3,
-  python3-apt added to `EXTRA_PACKAGES`); console and key logins verified
-  by the approver; snapshot `post-install-keys` taken powered off.
-- Phase 1 (human admin, `--ask-become-pass`): controller automation key
-  generated passphrase-less, automation user/group, authorized_keys,
-  scoped sudoers rule and key-only `sshd` drop-in installed; handler chain
-  `sshd -t` -> `sshd -T` assert -> reload passed after fixing the
-  per-value `allowgroups` dump format (commits `1183975`, `1a9a40e`).
-  Re-apply reported `changed=0`.
-- §6 probes: admin key-only login OK; running `sshd` offers `publickey`
-  only; automation key login OK; `sudo -l` for the automation user shows
-  exactly `(root) NOPASSWD: /usr/sbin/usermod -L <admin>`.
-- Phase 2 (automation user via extra vars, no become): lock task `ok`,
-  `changed=0`, repeated apply `changed=0`.
-- Rollback verified without touching the live VM: exported the
-  `post-install-keys` snapshot to a copy, booted it on a second loopback
-  forward, confirmed the pre-change permissive policy (`publickey,password`
-  offered) and the absent automation account, then destroyed the copy.
-- Attestations were reset to `false` after the window closed. Console
-  password login for the locked admin account is expected to fail; that
-  final check and any post-policy snapshot remain with the approver.
+## 10. New approval for revised T-013
+
+- [ ] Verify private key custody, host-specific key paths, exact inventory and
+      empty/reviewed automation sudoers scope.
+- [ ] Verify fresh snapshot, independent console, human password and sudo.
+- [ ] Approve this exact revised test, validation and rollback:
+      `<NEW_APPROVAL_ID>` / `<DATE>` / `<APPROVER>`.
+- [ ] Reset both attestations to false and record results after the window.

@@ -1,120 +1,97 @@
 # Change plan: production SSH administration (approval gate only)
 
 - Status: **DRAFT — NOT APPROVED. NO PRODUCTION EXECUTION AUTHORIZED.**
-- Related: ADR-012, `docs/safety-and-change-control.md`,
-  `docs/runbooks/deployment-readiness.md`, `docs/runbooks/recovery.md`.
-- Risk class: High risk (SSH). Requires separate explicit human approval for
-  the specific host(s), commands and maintenance window, after all blocking
-  discovery and recovery items below are closed.
+- Related: ADR-012, safety/change-control, deployment-readiness and recovery
+  runbooks.
+- Risk: High. Requires separate approval for specific hosts, commands and a
+  maintenance window after every blocker below is closed.
 
-## 1. Objective and affected host(s)
+## 1. Objective and scope
 
-Introduce key-only SSH administration with a dedicated automation account and
-scoped `NOPASSWD` on future physical production host(s). Affected hosts:
-`REPLACE_WITH_VERIFIED_PRODUCTION_HOSTS` (from the private, untracked
-inventory). No physical host exists in the approved scope yet; this document
-is a gate, not authorization.
+Introduce key-only SSH with human local passwords retained for console/sudo and
+a dedicated key-only automation account with no default sudo grant. Affected
+hosts: `REPLACE_WITH_VERIFIED_PRODUCTION_HOSTS` from private inventory. The
+revised policy must pass the current T-013 lab test before production review.
 
-## 2. Exact commands/files and privilege level
+## 2. Planned command and privilege
 
-Planned files (all deployment-specific values in untracked private files;
-never commit keys, passwords, hostnames, IPs or CIDRs):
-
-- `inventory/hosts.yml`, `inventory/group_vars/ssh_access.yml` (from
-  `inventory/group_vars/ssh_access.yml.example`), plus host/group vars.
-- `playbooks/ssh-access.yml` with role `roles/ssh_access`.
-- Recovery records stored outside Git.
-
-Planned command sequence (execute only after explicit approval):
+Private inventory, host/group vars and recovery records remain untracked. After
+static rehearsal and an approved window:
 
 ```bash
 source .venv/bin/activate
 ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml --syntax-check
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml --check --diff
-# Phase 1 (human admin with sufficient sudo, verified key session or console):
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml --limit <APPROVED_HOST>
-# Phase 2 (dedicated automation user, only after reviewed sudoers scope;
-# locks admin passwords via scoped 'usermod -L <admin>'. Override the
-# connection user with -e: inventory host-level ansible_user outranks -u):
-ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i <PRIVATE_INVENTORY> --limit <APPROVED_HOST> \
-  -e "ansible_user=<PRIVATE_AUTOMATION_USER>" \
-  -e "ansible_ssh_private_key_file=<PRIVATE_AUTOMATION_KEY_PATH>" \
-  playbooks/ssh-access.yml
+ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml \
+  --limit <APPROVED_HOST> --ask-become-pass
 ```
 
-Privileges: Ansible `become: true` (root) via the approved sudo path; physical
-or out-of-band console access independent of SSH. No `sshpass`, no
-password-based SSH fallback, no direct-WAN SSH exposure.
+The playbook targets only `ssh_access` and uses `serial: 1`; `--limit` is still
+mandatory for the approved host. Connect as the verified human admin with a key
+and passworded sudo. There is no phase-2 password lock and no automation-user
+apply command. Optional literal automation sudo commands, if any, require an
+independent exact review and are not Ansible become grants.
 
-## 3. Verified current state and assumptions
+Physical or OOB console access must be independent of SSH. No `sshpass`,
+password-based SSH fallback or direct-WAN exposure is permitted.
 
-None verified yet. Blocking discovery before approval:
+## 3. Blocking discovery
 
-- Physical host hardware, OS install profile, disk/LUKS layout and recovery
-  boot (ADR-001, ADR-007).
-- Verified management/VPN topology, VLAN IDs, CIDRs, gateway features and
-  fail-closed enforcement; no direct-WAN fallback (ADR-005, ADR-006).
-- Independent physical/console/OOB access demonstrated.
-- Administrator identities, Ed25519 key custody and passphrase handling, and
-  whether the automation key is generated on the controller during the first
-  role run or supplied by the operator.
-- Reviewed exact `ssh_access_sudoers_commands` list. With admin password
-  locking enabled it must contain `/usr/sbin/usermod -L <admin>` for every
-  managed admin; the list only authorizes the role's explicit
-  `sudo -n` commands (phase 2), never Ansible become tasks.
-- Confirmation that locking human admin passwords is compatible with the
-  physical console/rescue procedure, or a separately approved break-glass
-  console account.
+None is verified yet. Close all applicable items before approval:
 
-## 4. Expected effect and service impact
+- Hardware, OS install, disk/LUKS layout and recovery boot (ADR-001/007).
+- Management/VPN topology, VLANs, CIDRs and gateway enforcement (ADR-005/006).
+- Independent physical/OOB access demonstrated before the change.
+- Administrator identities, key custody, per-host controller key paths and
+  private-key storage outside Git.
+- Existing human accounts and working console/sudo passwords; the role does not
+  create missing human admins or recover locked passwords.
+- Exact `ssh_access_sudoers_commands`, normally empty. Non-empty literal rules
+  support only separately reviewed explicit `sudo -n` tasks, never normal
+  become-based Ansible roles.
+- Revised T-013 evidence, including successful post-apply human console/sudo,
+  rejected password SSH, idempotence and rollback.
+- Any host-specific `Match` blocks and real per-account connection tests.
 
-- Key-only `sshd` policy with `AllowGroups`, no root login, locked managed
-  admin passwords and brief `ssh` reload inside an approved maintenance
-  window.
-- Dedicated automation user with a `visudo -cf`-validated scoped sudoers rule;
-  human admins retain passworded sudo.
-- No firewall, routing, VPN, tunnel, storage or backup changes in this plan.
-- Service impact: active non-SSH workloads continue; loss of password SSH and
-  admin console-password login is intentional and requires the recovery path.
+## 4. Expected effect and impact
 
-## 5. Backup/recovery point and independent recovery access
+- Key-only SSH with `AllowGroups`, no root login and a brief reviewed reload.
+- Human local passwords remain valid for console and passworded sudo; their
+  hashes are not managed by the role.
+- Dedicated automation account with locked local password and no sudoers file
+  by default. No network, VPN, storage or backup changes are included.
 
-- Recovery point: `REPLACE_WITH_TESTED_RECOVERY_POINT` (configuration backup
-  and/or verified image/restore), stored outside the host.
-- Independent recovery access: `REPLACE_WITH_VERIFIED_CONSOLE_OR_OOB`, tested
-  before the change from outside the SSH path.
-- Both remain **unresolved**; production SSH changes are blocked until they
-  are demonstrated and recorded.
+## 5. Recovery point and independent access
 
-## 6. Validation and success criteria
+- Recovery point: `REPLACE_WITH_TESTED_RECOVERY_POINT`, stored outside the host.
+- Independent access: `REPLACE_WITH_VERIFIED_CONSOLE_OR_OOB`, demonstrated
+  before approval with working human console login and sudo.
+- Production changes remain blocked until both are demonstrated and recorded.
 
-- `sshd -t` and `sshd -T` confirm key-only policy and expected `AllowGroups`.
-- Key login succeeds for human admins and automation user; password login is
-  rejected; no direct-WAN SSH reachability exists.
-- `sudo -l` confirms the automation scope and human passworded sudo.
-- Second apply is idempotent; rollback is demonstrated from the independent
-  console/OOB path.
-- `docs/runbooks/deployment-readiness.md` and
-  `docs/runbooks/recovery.md` items are complete; physical acceptance is
-  separately evidenced. Lab or static results alone are not sufficient.
+## 6. Success criteria
 
-## 7. Rollback steps and verification
+- Fresh human and automation key logins succeed; password-only SSH attempts are
+  rejected for every managed account and no direct-WAN SSH path exists.
+- Human console password login and passworded sudo succeed after apply.
+- `sshd -t` and effective policy pass for reviewed connection contexts.
+- Optional automation sudo scope is exact; with empty scope no managed sudoers
+  file exists and normal automation sudo fails.
+- Second apply is idempotent and rollback is demonstrated independently.
+- Deployment-readiness and recovery documents are complete; physical acceptance
+  is separately recorded. Static/lab evidence alone is insufficient.
 
-From the verified independent console/OOB path: remove the managed `sshd`
-drop-in and sudoers file, run `sshd -t`, reload `ssh`, verify `sshd -T`,
-restore the pre-change admin password from the recovery record if required,
-and verify key/password login behavior and `authorized_keys` state. If config
-revert is insufficient, use the tested recovery point and verify boot and
-access. Rollback steps remain **untested** until a rehearsal is approved and
-documented.
+## 7. Rollback
+
+From independent console/OOB, remove only reviewed managed files, run
+`sshd -t`, reload, and verify all account/key states, or use the tested recovery
+point. Authorized-key and account changes are not undone by a simple file
+revert. Human passwords should remain unchanged; investigate any deviation
+rather than attempting to invent credentials. Rollback remains untested until
+rehearsed and evidenced.
 
 ## 8. Explicit human approval
 
-- [ ] All blocking discovery and recovery items in sections 3 and 5 closed.
-- [ ] `docs/runbooks/deployment-readiness.md` completed.
-- [ ] Approve this specific production SSH change, window, validation and
-      rollback: `<APPROVAL_ID>` / `<MAINTENANCE_WINDOW>` / `<APPROVER>`.
+- [ ] Every discovery and recovery blocker closed.
+- [ ] Revised T-013 evidence reviewed.
+- [ ] Deployment-readiness checklist complete.
+- [ ] Approve this exact host, window, command, validation and rollback:
+      `<APPROVAL_ID>` / `<MAINTENANCE_WINDOW>` / `<APPROVER>`.

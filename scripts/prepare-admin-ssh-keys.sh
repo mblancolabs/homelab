@@ -135,6 +135,7 @@ is_valid_pubkey_file() {
     [[ -z "$line" || "$line" == \#* ]] && continue
     [[ "$line" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [^[:space:]]*)?$ ]] || return 1
     [[ "$line" != *"PRIVATE KEY"* && "$line" != *"REPLACE_WITH_"* ]] || return 1
+    ssh-keygen -lf /dev/stdin >/dev/null 2>&1 <<< "$line" || return 1
     found=1
   done < "$file"
   (( found > 0 ))
@@ -185,19 +186,19 @@ generate_new_key() {
   [[ ! -e "$PRIVATE_KEY_PATH" && ! -e "${PRIVATE_KEY_PATH}.pub" ]] || \
     fail "Key pair already exists; refusing to overwrite: $PRIVATE_KEY_PATH"
   if (( DRY_RUN == 1 )); then
-    echo "[dry-run] Would generate an Ed25519 key pair at $PRIVATE_KEY_PATH"
+    echo "[dry-run] Would generate an Ed25519 key pair at $PRIVATE_KEY_PATH" >&2
   else
     local key_dir
     key_dir="$(dirname -- "$PRIVATE_KEY_PATH")"
     if [[ ! -d "$key_dir" ]]; then
-      mkdir -m 0700 -- "$key_dir"
+      install -d -m 0700 -- "$key_dir"
     fi
     # Interactive passphrase prompt; leaving it blank creates an unencrypted key.
     ssh-keygen -q -t ed25519 -f "$PRIVATE_KEY_PATH" -C "$KEY_COMMENT"
     chmod 600 -- "$PRIVATE_KEY_PATH"
-    echo "Generated $PRIVATE_KEY_PATH."
-    echo "If you set a passphrase, load it into ssh-agent with: ssh-add \"$PRIVATE_KEY_PATH\""
-    echo "To add a passphrase later: ssh-keygen -p -f \"$PRIVATE_KEY_PATH\""
+    echo "Generated $PRIVATE_KEY_PATH." >&2
+    echo "If you set a passphrase, load it into ssh-agent with: ssh-add \"$PRIVATE_KEY_PATH\"" >&2
+    echo "To add a passphrase later: ssh-keygen -p -f \"$PRIVATE_KEY_PATH\"" >&2
   fi
   printf '%s\n' "${PRIVATE_KEY_PATH}.pub"
 }
@@ -229,6 +230,7 @@ while ((${#SELECTED[@]} == 0)); do
       read -r -p "Absolute path to an existing public key (or its private key): " POINTED || \
         fail "No key path provided."
       POINTED_PUB="$POINTED"
+      require_absolute_path "$POINTED_PUB" "Existing key path"
       [[ "$POINTED_PUB" == *.pub ]] || POINTED_PUB="${POINTED_PUB}.pub"
       is_valid_pubkey_file "$POINTED_PUB" || \
         fail "Not a valid Ed25519 public key file: $POINTED_PUB"
@@ -255,11 +257,23 @@ fi
 
 umask 077
 mkdir -p -- "$(dirname -- "$AUTHORIZED_KEYS_FILE")"
+tmp_out="$(mktemp -- "${AUTHORIZED_KEYS_FILE}.tmp.XXXXXX")"
+cleanup_tmp() {
+  if [[ -n "${tmp_out:-}" && -e "$tmp_out" ]]; then
+    rm -f -- "$tmp_out"
+  fi
+}
+trap cleanup_tmp EXIT
 for pub in "${SELECTED[@]}"; do
-  cat -- "$pub" >> "$AUTHORIZED_KEYS_FILE"
-  printf '\n' >> "$AUTHORIZED_KEYS_FILE"
+  while IFS= read -r key_line || [[ -n "$key_line" ]]; do
+    [[ -z "$key_line" || "$key_line" == \#* ]] && continue
+    printf '%s\n' "$key_line" >> "$tmp_out"
+  done < "$pub"
 done
-chmod 600 -- "$AUTHORIZED_KEYS_FILE"
+chmod 600 -- "$tmp_out"
+mv -f -- "$tmp_out" "$AUTHORIZED_KEYS_FILE"
+trap - EXIT
+tmp_out=""
 
 echo "Wrote $((${#SELECTED[@]})) public key(s) to $AUTHORIZED_KEYS_FILE (0600)."
 echo "Set AUTHORIZED_KEYS_FILE to this path in preseed.conf when generating the lab preseed."

@@ -32,8 +32,9 @@ ssh_access_automation_key_generate: true
 # unencrypted key). Set to false to skip the prompt entirely.
 ssh_access_automation_key_prompt_passphrase: true
 
-# Human administrators (must already exist on the host, e.g. from the lab
-# preseed); they retain passworded sudo and no NOPASSWD grant.
+# Human administrators must already exist (e.g. from the lab preseed). Their
+# local passwords are NOT locked or otherwise changed: console login and
+# passworded sudo keep working, while sshd accepts keys only.
 ssh_access_admin_group: "REPLACE_WITH_ADMIN_SUDO_GROUP"
 ssh_access_admin_users:
   - name: "REPLACE_WITH_HUMAN_ADMIN_USER"
@@ -49,11 +50,10 @@ ssh_access_allow_groups:
   - "REPLACE_WITH_AUTOMATION_GROUP"
 # ssh_access_allow_users: []
 
-# Narrowly scoped NOPASSWD commands for the automation account only, granted
-# through explicit 'sudo -n <command>' argv with become: false (Ansible's
-# become wrapper can never match a literal sudoers specification). With
-# ssh_access_lock_admin_passwords enabled, the role asserts that this list
-# contains '/usr/sbin/usermod -L <ADMIN_USER>' for every managed admin.
+# Optional literal NOPASSWD commands for separately reviewed, explicit
+# 'sudo -n <command>' tasks running as the automation account. The empty
+# default installs no sudoers file and removes a legacy managed file. These
+# literal rules cannot authorize normal Ansible become tasks; day-to-day
+# administration uses a human admin key plus passworded sudo instead.
 # No wildcards, ALL or NOPASSWD/PASSWD tags. Human review is mandatory.
-ssh_access_sudoers_commands:
-  - "REPLACE_WITH_USERMOD_BIN -L REPLACE_WITH_HUMAN_ADMIN_USER"
+ssh_access_sudoers_commands: []

@@ -7,14 +7,14 @@ back by restoring the VM snapshot/checkpoint or rebuilding the VM. That is not a
 production recovery procedure and does not satisfy the physical-host recovery
 items below.
 
-SSH note (ADR-012): key-only hardening locks managed administrator passwords,
-so console password login for those accounts is unavailable. Test SSH lockout
-rollback from the verified console on the disposable VM (T-013) before any
-production change; the lab procedure, including the non-destructive snapshot
-rollback proof, is documented in
-[`ssh-lab-bootstrap.md`](ssh-lab-bootstrap.md). Production SSH recovery
-requires separate explicit approval and an independently verified
-out-of-band path.
+SSH note (ADR-012): key-only hardening must leave human administrator
+passwords valid for console and sudo; only SSH password authentication is
+disabled. The old lock policy is superseded. If a host was locked by the
+historical lab run, restore its pre-lock snapshot or repair it through verified
+console/recovery access rather than inventing credentials. Revised SSH lockout
+rollback and post-apply console/sudo checks must pass T-013 before production;
+see [`ssh-lab-bootstrap.md`](ssh-lab-bootstrap.md). Production recovery requires
+separate approval and an independently verified out-of-band path.
 
 Required procedures:
 

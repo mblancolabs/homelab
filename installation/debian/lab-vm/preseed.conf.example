@@ -2,7 +2,8 @@
 # Copy this file to preseed.conf and edit values. Do NOT commit preseed.conf.
 # Precedence: environment variables > this file > built-in generic defaults.
 # Required values fail generation if they are empty or still contain a
-# REPLACE_WITH_* placeholder.
+# REPLACE_WITH_* placeholder. PRESEED_OUTPUT may override the generated output
+# path through the environment (default: preseed.cfg beside this script).
 
 # Required: host identity, time zone and lab target disk.
 # Use TARGET_HOSTNAME, not HOSTNAME; Bash sets HOSTNAME automatically.

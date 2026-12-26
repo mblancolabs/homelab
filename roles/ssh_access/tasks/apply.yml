@@ -1,7 +1,10 @@
 ---
-# Phase 1: full policy apply, connected as a human admin with passworded
-# sudo (become: true). Installs the scoped sudoers rule that phase 2
-# (roles/ssh_access/tasks/lock.yml) depends on.
+# Apply through a human administrator with a key-based SSH connection and
+# passworded sudo. Human password hashes are not managed or locked by this role.
+- name: Record repository root for controller key safety
+  ansible.builtin.set_fact:
+    ssh_access_repository_root: "{{ role_path | dirname | dirname }}"
+
 - name: Assert controller key path when automation key generation is needed
   ansible.builtin.assert:
     that:
@@ -14,11 +17,14 @@
          (ssh_access_automation_private_key_path | default('', true))
          is match('^/[A-Za-z0-9._/-]+$') and
          'REPLACE_WITH_' not in ssh_access_automation_private_key_path and
-         '..' not in ssh_access_automation_private_key_path.split('/'))
+         '..' not in ssh_access_automation_private_key_path.split('/') and
+         ssh_access_automation_private_key_path != ssh_access_repository_root
+         and not ssh_access_automation_private_key_path.startswith(
+           ssh_access_repository_root ~ '/'))
     fail_msg: >-
       Supply ssh_access_automation_authorized_keys or set
-      ssh_access_automation_private_key_path to an absolute, untracked path on
-      the Ansible controller for first-run key generation.
+      ssh_access_automation_private_key_path to an absolute path outside the
+      repository on the Ansible controller for first-run key generation.
 
 - name: Determine whether the automation key must be generated
   ansible.builtin.set_fact:
@@ -27,13 +33,37 @@
          == 0 and (ssh_access_automation_key_generate | default(true)
          | bool) }}
 
-- name: Check for an existing automation key pair on the controller
+- name: Check for an existing automation private key on the controller
   ansible.builtin.stat:
     path: "{{ ssh_access_automation_private_key_path }}"
   delegate_to: localhost
   become: false
-  run_once: true
   register: ssh_access_controller_key_stat
+  when: ssh_access_generate_automation_key | bool
+
+- name: Check for an existing automation public key on the controller
+  ansible.builtin.stat:
+    path: "{{ ssh_access_automation_private_key_path }}.pub"
+  delegate_to: localhost
+  become: false
+  register: ssh_access_controller_pubkey_stat
+  when: ssh_access_generate_automation_key | bool
+
+- name: Assert an existing controller key pair is complete and private
+  ansible.builtin.assert:
+    that:
+      - >-
+        ssh_access_controller_key_stat.stat.exists ==
+        ssh_access_controller_pubkey_stat.stat.exists
+      - >-
+        not ssh_access_controller_key_stat.stat.exists or
+        (ssh_access_controller_key_stat.stat.isreg and
+         ssh_access_controller_pubkey_stat.stat.isreg and
+         ssh_access_controller_key_stat.stat.mode in ['0600', '0400'])
+    fail_msg: >-
+      An existing automation key pair must contain both regular files, and the
+      private key mode must be 0600 or 0400. Repair or remove incomplete pairs
+      deliberately before rerunning the role.
   when: ssh_access_generate_automation_key | bool
 
 - name: Prompt for an optional automation key passphrase
@@ -47,20 +77,40 @@
     - ssh_access_generate_automation_key | bool
     - not ssh_access_controller_key_stat.stat.exists
     - ssh_access_automation_key_prompt_passphrase | default(true) | bool
-  run_once: true
   no_log: true
 
-- name: Ensure controller private key directory is private
+- name: Check the controller private key parent directory
+  ansible.builtin.stat:
+    path: "{{ ssh_access_automation_private_key_path | dirname }}"
+  delegate_to: localhost
+  become: false
+  register: ssh_access_controller_key_dir_stat
+  when:
+    - ssh_access_generate_automation_key | bool
+    - not ssh_access_controller_key_stat.stat.exists
+
+- name: Assert an existing controller key parent is a directory
+  ansible.builtin.assert:
+    that:
+      - not ssh_access_controller_key_dir_stat.stat.exists
+      - ssh_access_controller_key_dir_stat.stat.isdir
+    fail_msg: >-
+      The automation private key parent exists but is not a directory.
+  when:
+    - ssh_access_generate_automation_key | bool
+    - not ssh_access_controller_key_stat.stat.exists
+
+- name: Create a missing controller private key directory privately
   ansible.builtin.file:
     path: "{{ ssh_access_automation_private_key_path | dirname }}"
     state: directory
     mode: "0700"
   delegate_to: localhost
   become: false
-  run_once: true
   when:
     - ssh_access_generate_automation_key | bool
     - not ssh_access_controller_key_stat.stat.exists
+    - not ssh_access_controller_key_dir_stat.stat.exists
 
 - name: Generate the automation Ed25519 key pair on the controller
   ansible.builtin.command:
@@ -81,7 +131,6 @@
     creates: "{{ ssh_access_automation_private_key_path }}"
   delegate_to: localhost
   become: false
-  run_once: true
   no_log: true
   when:
     - ssh_access_generate_automation_key | bool
@@ -92,7 +141,6 @@
     src: "{{ ssh_access_automation_private_key_path }}.pub"
   delegate_to: localhost
   become: false
-  run_once: true
   register: ssh_access_generated_automation_pubkey
   when: ssh_access_generate_automation_key | bool
 
@@ -112,7 +160,7 @@
          (ssh_access_admin_users | map(attribute='authorized_keys') |
          flatten) }}
 
-- name: Assert all configured keys are Ed25519 public keys
+- name: Assert all configured keys have Ed25519 public key syntax
   ansible.builtin.assert:
     that:
       - item is string
@@ -127,20 +175,59 @@
   loop_control:
     label: "<redacted public key>"
 
-- name: Check current sshd configuration syntax before any change
+- name: Validate every configured public key with ssh-keygen
+  ansible.builtin.command:
+    argv:
+      - "{{ ssh_access_ssh_keygen_bin }}"
+      - -lf
+      - /dev/stdin
+    stdin: "{{ item }}\n"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  no_log: true
+  loop: "{{ ssh_access_all_public_keys }}"
+  loop_control:
+    label: "<redacted public key>"
+
+- name: Look up managed human administrator accounts
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item.name }}"
+  become: true
+  register: ssh_access_admin_passwd_lookups
+  loop: "{{ ssh_access_admin_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Assert managed human administrators already exist
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((item.ansible_facts.getent_passwd | default({}, true)).get(
+          item.item.name, []) | length) >= 6
+    fail_msg: >-
+      Human administrator '{{ item.item.name }}' does not exist. Provision it
+      through the reviewed installer or console before running ssh_access;
+      this role will not create a new privileged human account from a typo.
+  loop: "{{ ssh_access_admin_passwd_lookups.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Ensure openssh-server is installed before validation
+  ansible.builtin.apt:
+    name: "{{ ssh_access_package }}"
+    state: present
+    update_cache: "{{ ssh_access_apt_update_cache | bool }}"
+  become: true
+
+- name: Check current sshd configuration syntax before managed file changes
   ansible.builtin.command:
     argv:
       - "{{ ssh_access_sshd_bin }}"
       - -t
   become: true
   changed_when: false
-
-- name: Ensure openssh-server is installed
-  ansible.builtin.apt:
-    name: "{{ ssh_access_package }}"
-    state: present
-    update_cache: "{{ ssh_access_apt_update_cache | bool }}"
-  become: true
 
 - name: Ensure the SSH service is enabled
   ansible.builtin.service:
@@ -157,17 +244,16 @@
 - name: Ensure the dedicated automation user exists with a locked password
   ansible.builtin.user:
     name: "{{ ssh_access_automation_user }}"
-    groups: >-
-      {{ [ssh_access_automation_group] +
-         ssh_access_automation_extra_groups | default([], true) }}
-    append: true
+    group: "{{ ssh_access_automation_group }}"
+    groups: "{{ ssh_access_automation_extra_groups | default([], true) }}"
+    append: false
     shell: "{{ ssh_access_automation_user_shell }}"
     create_home: true
     password_lock: true
     state: present
   become: true
 
-- name: Ensure managed admin users are in the admin sudo group
+- name: Ensure managed admin users retain passworded sudo group membership
   ansible.builtin.user:
     name: "{{ item.name }}"
     groups: "{{ [ssh_access_admin_group] + item.get('groups', []) }}"
@@ -197,8 +283,6 @@
            ssh_access_automation_keys}) }}
 
 - name: Look up home directories and primary groups of managed users
-  # ansible.builtin.getent takes exactly one key per call; look each managed
-  # user up individually and merge the per-user facts below.
   ansible.builtin.getent:
     database: passwd
     key: "{{ item }}"
@@ -226,8 +310,6 @@
         default('', true)).startswith('/')
     fail_msg: >-
       Managed user '{{ item }}' does not exist or has no valid home directory.
-      Provision human admins before running ssh_access; the automation user is
-      created earlier in this role.
   loop: "{{ ssh_access_keys_by_user.keys() | list }}"
   loop_control:
     label: "{{ item }}"
@@ -286,17 +368,7 @@
     label: "{{ item.0.key }} / <redacted public key>"
   when: not (ssh_access_exclusive_authorized_keys | bool)
 
-- name: Note deferred admin password locking during phase 1
-  ansible.builtin.debug:
-    msg: >-
-      Phase 1 (connected as {{ ssh_access_connection_user }}): admin password
-      locking is deferred to the run as {{ ssh_access_automation_user }} so
-      passworded sudo remains available for privileged tasks and handlers.
-  when: >-
-    ssh_access_lock_admin_passwords | bool and
-    ssh_access_connection_user != ssh_access_automation_user
-
-- name: Install scoped NOPASSWD sudoers rule for the automation user
+- name: Install optional reviewed NOPASSWD rules for explicit automation tasks
   ansible.builtin.template:
     src: sudoers-automation.j2
     dest: "{{ ssh_access_sudoers_dir }}/{{ ssh_access_sudoers_filename }}"
@@ -305,6 +377,14 @@
     mode: "0440"
     validate: "{{ ssh_access_visudo_bin }} -cf %s"
   become: true
+  when: (ssh_access_sudoers_commands | default([], true) | length) > 0
+
+- name: Remove legacy sudoers rules when no automation commands are configured
+  ansible.builtin.file:
+    path: "{{ ssh_access_sudoers_dir }}/{{ ssh_access_sudoers_filename }}"
+    state: absent
+  become: true
+  when: (ssh_access_sudoers_commands | default([], true) | length) == 0
 
 - name: Ensure the sshd drop-in directory exists
   ansible.builtin.file:
@@ -318,9 +398,6 @@
 - name: Install key-only sshd hardening drop-in
   ansible.builtin.template:
     src: sshd-config-drop-in.conf.j2
-    # Concatenation inside one Jinja expression: a folded scalar with
-    # expressions on both sides of '/' previously injected a literal space
-    # into the destination file name.
     dest: >-
       {{ ssh_access_sshd_config_dir ~ '/' ~
          ssh_access_sshd_config_drop_in_filename }}

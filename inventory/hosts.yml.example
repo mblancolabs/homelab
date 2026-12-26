@@ -11,3 +11,8 @@ all:
         storage01:
           ansible_host: "{{ storage_server_management_address }}"
           ansible_user: "{{ admin_user }}"
+    # Only hosts explicitly added here are targeted by playbooks/ssh-access.yml.
+    ssh_access:
+      hosts:
+        app01:
+        storage01:

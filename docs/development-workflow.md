@@ -64,9 +64,12 @@ make help
 make check
 ```
 
-Optional tools include `markdownlint-cli2`, `gitleaks` and `podman` for local
-validation. The Debian VM remains the authoritative place to validate the target
-Podman/systemd behavior.
+`make check` is strict: missing tools fail rather than turning into a passing
+skip. Install `markdownlint-cli2` 0.25.0 and `gitleaks` using their documented
+installation methods before running the complete target. CI installs the same
+Markdown version and uses a commit-pinned gitleaks action for full-history
+scanning. `podman` is useful for local investigation, but the Debian VM remains
+the authoritative place to validate target Podman/systemd behavior.
 
 ## Testing levels
 
@@ -94,10 +97,11 @@ not prove physical hardware behavior.
 - Backup command fails visibly on authentication, quota, network or storage
   errors.
 - SSH key-only change (ADR-012, `playbooks/ssh-access.yml`): only after a
-  fresh snapshot, verified console and explicit high-risk approval; key login
-  succeeds, password login is rejected, `sshd -t`/`sshd -T` pass, scoped
-  `sudo` behaves as reviewed, second apply is idempotent, and rollback is
-  demonstrated.
+  fresh snapshot, verified console and explicit high-risk approval; fresh key
+  logins succeed, SSH password attempts are rejected, human console password
+  login and passworded sudo still succeed after apply, the legacy sudoers file
+  is absent when no commands are configured, the second apply is idempotent,
+  and rollback is demonstrated. The old phase-2 password lock is not run.
 - Disk-full conditions generate an alert before critical services fail.
 - storage server offline: application server services behave predictably and
   recover when the share returns.

@@ -7,12 +7,14 @@ It is intended to be forked and adapted to different hardware, operating
 systems, network layouts and service choices. The repository separates reusable
 automation and guidance from each operator's private deployment configuration.
 
-**Status:** starter template, not a ready-to-run installer. No host-changing
-automation is enabled. Lab evidence exists for the Debian 13 QEMU/KVM installer
-and rootless Podman + Quadlet viability; hardware discovery, design decisions
-and recovery procedures must still be completed before configuring physical
-hosts. Replace the placeholder copyright line in `LICENSE` before publishing a
-release.
+**Status:** experimental starter template, not a ready-to-run installer.
+`site.yml` and the physical-host placeholders fail deliberately; standalone
+lab playbooks can change hosts and require their documented approvals. Lab
+evidence exists for an earlier Debian 13 QEMU/KVM UEFI installer revision and
+rootless Podman + Quadlet viability. The checksum/MBR installer changes and
+revised key-only SSH policy both need fresh disposable-VM validation. Hardware
+discovery, design decisions and recovery procedures must be completed before
+configuring physical hosts.
 
 ## What this project provides
 
