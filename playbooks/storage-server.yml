@@ -4,8 +4,8 @@
   become: true
   gather_facts: true
   tasks:
-    - name: Explain implementation boundary
-      ansible.builtin.debug:
+    - name: Stop at the implementation boundary
+      ansible.builtin.fail:
         msg: >-
           Not implemented: verify disk identity, filesystem, backup and
           recovery first.

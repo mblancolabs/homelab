@@ -108,6 +108,8 @@
   become: true
   when: podman_base_enable_network_online_dropin | bool
 
+# Compatibility only: this activates the target but does not wait for DHCP or
+# prove connectivity. Do not treat it as a production wait-online mechanism.
 - name: Apply opt-in lab-only network-online.target drop-in
   ansible.builtin.copy:
     dest: "{{ podman_base_network_online_drop_in_path }}"

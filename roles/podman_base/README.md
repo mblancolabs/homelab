@@ -23,7 +23,9 @@ All values are overridable in an untracked inventory, `group_vars/` or
 - `podman_base_linger_user`: *(unset)* — required when linger is enabled;
   must be an existing valid Debian username.
 - `podman_base_enable_network_online_dropin`: `false` — opt in to the
-  lab-only `network-online.target` drop-in.
+  lab-only compatibility drop-in. It activates `network-online.target` but
+  does not implement a real DHCP/connectivity wait and is not a production
+  network-readiness solution.
 - `podman_base_network_online_drop_in_path`: generic, overridable systemd
   drop-in path (see `defaults/main.yml`); must be absolute without `..`.
 

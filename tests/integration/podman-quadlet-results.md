@@ -103,8 +103,10 @@ Wants=network-online.target
 ```
 
 After `sudo systemctl daemon-reload` and a reboot, the rootless user manager and
-Quadlet unit came up cleanly and immediately. This is a disposable-lab fix; it
-has not been applied to or approved for any production host.
+Quadlet unit came up cleanly and immediately in this run. This is a disposable
+lab compatibility workaround: adding `Wants` activates the target but does not
+implement a DHCP/connectivity wait. Delayed DHCP and failed-network behavior
+were not tested. It is not approved as a production network-readiness fix.
 
 ## Limits of this validation
 
