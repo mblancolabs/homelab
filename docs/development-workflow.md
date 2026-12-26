@@ -1,12 +1,15 @@
 # Development and validation workflow
 
-The project is tool-neutral. The same workflow applies whether changes are made manually, with OpenCode, Claude Code, Codex, an IDE assistant or another tool.
+The project is tool-neutral. The same workflow applies whether changes are made
+manually, with OpenCode, Claude Code, Codex, an IDE assistant or another tool.
 
 ## Environments
 
 1. **Workstation / WSL2:** edit, lint, run Ansible syntax checks and unit tests.
-2. **Debian lab VM (Hyper-V or QEMU/KVM):** test systemd, Podman, Quadlet, mounts, networking and service behavior.
-3. **Physical application/storage servers:** hardware-specific acceptance tests and approved deployment only.
+2. **Debian lab VM (Hyper-V or QEMU/KVM):** test systemd, Podman, Quadlet,
+   mounts, networking and service behavior.
+3. **Physical application/storage servers:** hardware-specific acceptance tests
+   and approved deployment only.
 
 ## Change lifecycle
 
@@ -23,11 +26,17 @@ The project is tool-neutral. The same workflow applies whether changes are made 
 
 ## Configuration hygiene
 
-- Keep deployment-specific values out of tracked automation. Put Ansible values in inventory, `group_vars/` or `host_vars/`; pass script values via arguments, environment variables or an untracked config file.
-- Never use a real personal value as an example default. Use obvious placeholders such as `REPLACE_WITH_*` or `<APP_SERVER_IP>`.
-- Every new configuration file needs a committed `.example` file and a matching `.gitignore` entry for the real file.
-- When adding or renaming a configuration key, update the example file, validation, documentation and tests in the same change.
-- Missing required values must fail clearly; do not silently fall back to the author's machine, network or identity.
+- Keep deployment-specific values out of tracked automation. Put Ansible values
+  in inventory, `group_vars/` or `host_vars/`; pass script values via arguments,
+  environment variables or an untracked config file.
+- Never use a real personal value as an example default. Use obvious
+  placeholders such as `REPLACE_WITH_*` or `<APP_SERVER_IP>`.
+- Every new configuration file needs a committed `.example` file and a matching
+  `.gitignore` entry for the real file.
+- When adding or renaming a configuration key, update the example file,
+  validation, documentation and tests in the same change.
+- Missing required values must fail clearly; do not silently fall back to the
+  author's machine, network or identity.
 
 ## Local setup (WSL2 Debian/Ubuntu)
 
@@ -49,24 +58,34 @@ make help
 make check
 ```
 
-Optional tools include `markdownlint-cli2`, `gitleaks` and `podman` for local validation. The Debian VM remains the authoritative place to validate the target Podman/systemd behavior.
+Optional tools include `markdownlint-cli2`, `gitleaks` and `podman` for local
+validation. The Debian VM remains the authoritative place to validate the target
+Podman/systemd behavior.
 
 ## Testing levels
 
-- Static: YAML lint, Ansible syntax/lint, shell lint, secret scan, Markdown lint.
+- Static: YAML lint, Ansible syntax/lint, shell lint, secret scan, Markdown
+  lint.
 - Unit: pure logic and validation helpers.
 - Integration: Podman/Quadlet/systemd behavior on Debian VM.
-- Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs, NFS to storage server, transcoding and thermal behavior.
+- Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs,
+  NFS to storage server, transcoding and thermal behavior.
 
-A passing static check does not imply a working service. A passing VM test does not prove physical hardware behavior.
+A passing static check does not imply a working service. A passing VM test does
+not prove physical hardware behavior.
 
 ## Suggested test cases
 
 - VPN disconnect blocks egress and DNS for VPN-required workloads.
-- NFS server unavailable: dependent services fail safely and do not write to local mountpoint.
+- NFS server unavailable: dependent services fail safely and do not write to
+  local mountpoint.
 - Cloudflare Tunnel disconnect is detected and reported.
-- application server reboot restores only expected services and mounts in correct order.
-- Encrypted volume unavailable: sensitive service does not fall back to plaintext storage.
-- Backup command fails visibly on authentication, quota, network or storage errors.
+- application server reboot restores only expected services and mounts in
+  correct order.
+- Encrypted volume unavailable: sensitive service does not fall back to
+  plaintext storage.
+- Backup command fails visibly on authentication, quota, network or storage
+  errors.
 - Disk-full conditions generate an alert before critical services fail.
-- storage server offline: application server services behave predictably and recover when the share returns.
+- storage server offline: application server services behave predictably and
+  recover when the share returns.

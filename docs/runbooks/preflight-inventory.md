@@ -1,6 +1,7 @@
 # Preflight inventory runbook
 
-Complete this before writing host-specific automation. Keep actual outputs in a private location; commit only sanitized facts that are safe to publish.
+Complete this before writing host-specific automation. Keep actual outputs in a
+private location; commit only sanitized facts that are safe to publish.
 
 ## application server
 
@@ -27,13 +28,15 @@ ip -br address
 sudo smartctl -a /dev/REPLACE_WITH_VERIFIED_DISK
 ```
 
-Do not copy a device name from an example into a destructive command. Identify the correct disk independently.
+Do not copy a device name from an example into a destructive command. Identify
+the correct disk independently.
 
 ## storage server
 
 - [ ] OS distribution, version, kernel and architecture
 - [ ] Disk model, filesystem, UUID, mount options and SMART health
-- [ ] Confirm the intended data mountpoint (`<DATA_MOUNTPOINT>`) is the verified data disk
+- [ ] Confirm the intended data mountpoint (`<DATA_MOUNTPOINT>`) is the verified
+      data disk
 - [ ] Current NFS/Samba/DLNA config and clients
 - [ ] Free space and backup status
 - [ ] Recovery access and verified backup
@@ -48,4 +51,5 @@ Do not copy a device name from an example into a destructive command. Identify t
 - [ ] Multicast discovery requirements
 - [ ] Cloudflare Tunnel and Zero Trust policy requirements
 
-Do not put live IPs, serial numbers, MAC addresses or credentials in this public repository.
+Do not put live IPs, serial numbers, MAC addresses or credentials in this public
+repository.

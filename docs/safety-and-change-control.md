@@ -3,16 +3,31 @@
 ## Risk classes
 
 | Class | Examples | Minimum control |
-|---|---|---|
-| Read-only discovery | CPU, memory, OS, `lsblk`, interface inventory | Record command and redact sensitive output |
-| Local/static | YAML lint, Ansible syntax, unit tests | Run locally or in CI |
-| Lab changes | Configure disposable Debian VM, create test containers | Snapshot/backup first; test rollback |
-| Production service changes | Deploy/restart service, modify NFS exports | Written plan, explicit approval, maintenance window and rollback |
-| High-risk host changes | Partition/format, LUKS, crypttab/fstab, initramfs, SSH, firewall, routes, VLANs, reboot | Specific explicit approval, verified recovery path, console access and tested rollback |
+| --- | --- | --- |
+| Read-only | CPU, memory, OS, `lsblk` | Record, redact |
+| Local/static | Lint, Ansible syntax, unit tests | Run locally/CI |
+| Lab | Disposable VM, test containers | Snapshot; rollback |
+| Production | Service deploy, NFS exports | Approval, window |
+| High risk | Partition, LUKS, SSH, firewall | Explicit approval |
+
+Details:
+
+- Read-only discovery covers CPU, memory, OS and interface inventory; record
+  the command and redact sensitive output.
+- Lab changes cover configuring a disposable Debian VM and creating test
+  containers; snapshot/backup first and test rollback.
+- Production service changes cover deploy/restart of services and modifying
+  NFS exports; require a written plan, explicit approval, a maintenance
+  window and rollback.
+- High-risk host changes also include format, crypttab/fstab, initramfs,
+  routes, VLANs and reboot. They require specific explicit approval, a
+  verified recovery path, console access and a tested rollback.
 
 ## Never infer authorization
 
-A request to design, write, review or test automation is not authorization to execute it against a live host. A previous approval does not automatically cover a different command, host or destructive operation.
+A request to design, write, review or test automation is not authorization to
+execute it against a live host. A previous approval does not automatically cover
+a different command, host or destructive operation.
 
 ## Required change plan
 
@@ -30,14 +45,22 @@ Before any production change, document:
 ## Secrets and public repository hygiene
 
 Never commit:
+
 - passwords, API tokens, OAuth refresh tokens, cookies or session exports;
 - SSH private keys, TLS private keys or certificates containing private keys;
 - LUKS keyfiles, recovery keys, vault passwords or backup encryption keys;
-- real host inventories, private IP maps, public IPs, personal addresses, serial numbers or MAC addresses unless deliberately sanitized and approved.
+- real host inventories, private IP maps, public IPs, personal addresses, serial
+  numbers or MAC addresses unless deliberately sanitized and approved.
 
-Use example files with obvious placeholders. Use a password manager or secret manager for secrets. Ansible Vault may encrypt secret variables, but the vault password must remain outside Git.
+Use example files with obvious placeholders. Use a password manager or secret
+manager for secrets. Ansible Vault may encrypt secret variables, but the vault
+password must remain outside Git.
 
-Hardcoded deployment values are also a public-repository hygiene problem, even when they are not secrets. Keep hostnames, IP addresses, CIDRs, VLAN IDs, domains, usernames, paths, disk identifiers, ports, timezones and personal hardware names out of tracked automation and examples; use variables, placeholders and untracked local configuration.
+Hardcoded deployment values are also a public-repository hygiene problem, even
+when they are not secrets. Keep hostnames, IP addresses, CIDRs, VLAN IDs,
+domains, usernames, paths, disk identifiers, ports, timezones and personal
+hardware names out of tracked automation and examples; use variables,
+placeholders and untracked local configuration.
 
 ## Backup safety
 
