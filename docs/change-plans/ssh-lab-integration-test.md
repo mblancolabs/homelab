@@ -78,14 +78,26 @@ Approved apply — phase 1 connects as the key-provisioned human admin with
 passworded sudo (the automation user and its key do not yet exist; only after
 section 5 and section 8 are satisfied). The role generates the automation
 key pair on the controller at `ssh_access_automation_private_key_path` unless
-`ssh_access_automation_authorized_keys` supplies one:
+`ssh_access_automation_authorized_keys` supplies one. Ansible skips `command`
+tasks in check mode, so on a fresh controller the first run must be a real
+apply (it creates the automation key); `--check --diff` is only meaningful
+once that key exists:
 
 ```bash
 source .venv/bin/activate
+# First (real) apply: prompts once for the admin sudo password
+# (--ask-become-pass) and, if enabled, the optional automation key passphrase.
 ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml --check --diff
+ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
+  --ask-become-pass
+# Idempotence: a second real apply must report zero changed tasks.
 ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml
+ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
+  --ask-become-pass
+# Optional no-change rehearsal for any later apply (key already exists):
+ANSIBLE_ROLES_PATH=roles \
+ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
+  --check --diff --ask-become-pass
 # If a passphrase was set on the generated automation key, load it for phase 2.
 # ssh-add "<PRIVATE_AUTOMATION_KEY_PATH>"
 # To omit the passphrase prompt entirely, set
