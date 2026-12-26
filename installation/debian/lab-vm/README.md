@@ -154,14 +154,19 @@ The repository contains only commit-safe files (`preseed.cfg.example`,
 
 Enter and confirm the password for the configured user. The script uses `openssl
 passwd -6` to generate a SHA-512 crypt hash, writes `preseed.cfg` with
-permissions `0600`, and refuses to overwrite if it already exists.
+permissions `0600` from a private umask, and refuses to overwrite if it already
+exists. The current SSH policy deliberately retains this password for console
+login and sudo while disabling password authentication in sshd.
 
-`preseed.cfg` is ignored by Git and must remain private.
+`preseed.cfg` is ignored by Git and must remain private. Set `PRESEED_OUTPUT` to
+an absolute path to generate outside the repository, for example in a private
+temporary directory.
 
 ### Keeping one preseed per hypervisor
 
-`prepare-preseed.sh` always writes `preseed.cfg` and refuses to overwrite it,
-while `make-preseed-iso.sh` accepts `PRESEED_FILE` and `OUTPUT_ISO`. To keep a
+By default `prepare-preseed.sh` writes `preseed.cfg` and refuses to overwrite
+it; `PRESEED_OUTPUT` can select another path. `make-preseed-iso.sh` accepts
+`PRESEED_FILE` and `OUTPUT_ISO`. To keep a
 QEMU and a Hyper-V variant side by side, generate and rename:
 
 ```bash
@@ -177,8 +182,12 @@ mv preseed.cfg preseed-hyperv.cfg
 Then build each ISO from its own preseed with an explicit output name:
 
 ```bash
-PRESEED_FILE=preseed-qemu.cfg OUTPUT_ISO=<QEMU_PRESEED_ISO> ./make-preseed-iso.sh
-PRESEED_FILE=preseed-hyperv.cfg OUTPUT_ISO=<HYPERV_PRESEED_ISO> ./make-preseed-iso.sh
+ISO_SHA256="<VERIFIED_QEMU_SOURCE_ISO_SHA256>" \
+  PRESEED_FILE=preseed-qemu.cfg OUTPUT_ISO=<QEMU_PRESEED_ISO> \
+  ./make-preseed-iso.sh
+ISO_SHA256="<VERIFIED_HYPERV_SOURCE_ISO_SHA256>" \
+  PRESEED_FILE=preseed-hyperv.cfg OUTPUT_ISO=<HYPERV_PRESEED_ISO> \
+  ./make-preseed-iso.sh
 ```
 
 **Trap:** if `preseed.cfg` exists, `make-preseed-iso.sh` reuses it silently.
@@ -239,19 +248,26 @@ You can build a custom ISO with the preseed injected and a new boot entry, so
 the installer does not need a network HTTP server.
 
 1. Ensure dependencies are installed: `7z`, `cpio`, `curl`, `fakeroot`, `gzip`,
-   `xorriso`. (On Debian/Ubuntu: `sudo apt install p7zip-full cpio curl fakeroot
-   gzip xorriso`)
+   `sha256sum`, `xorriso` and the BIOS MBR template. (On Debian/Ubuntu:
+   `sudo apt install p7zip-full cpio curl fakeroot gzip xorriso syslinux-utils`)
 2. (Optional) Copy `preseed.conf.example` to `preseed.conf` and customize
-   values.
+   values. Obtain the selected source ISO's digest from Debian's signed checksum
+   metadata and verify that trust chain independently; do not copy a digest from
+   an untrusted mirror or reuse one for a different image.
 3. Run the script as a normal user:
 
    ```bash
-   ./make-preseed-iso.sh
+   ISO_SHA256="<VERIFIED_SOURCE_ISO_SHA256>" ./make-preseed-iso.sh
    ```
 
    - If `preseed.cfg` is missing, it calls `prepare-preseed.sh` to generate it.
    - If no local ISO is present, it downloads the Debian 13 amd64 mini ISO from
-     `deb.debian.org` unless `ISO_URL` and `ISO_FILE` override it.
+     `deb.debian.org` unless `ISO_URL` and `ISO_FILE` override it. Download
+     failures are fatal. `ISO_SHA256` is mandatory for local and downloaded
+     images, and the file must match before repacking.
+   - `ISO_MBR_FILE` selects the BIOS MBR template (default
+     `/usr/lib/ISOLINUX/isohdpfx.bin`). The source ISO is no longer misused as
+     that template.
    - It extracts the ISO, copies `preseed.cfg` to the root as `preseed.cfg`,
      adds a new GRUB menu entry "Install" with `preseed/file=/preseed.cfg`, and
      repacks as `*-preseed.iso` (gitignored).
@@ -265,8 +281,9 @@ the installer does not need a network HTTP server.
 
 **Notes:**
 
-- The ISO boots in UEFI mode (GRUB, `boot/grub/efi.img`) and BIOS mode
-  (isolinux). Both paths lead to the same unattended entry.
+- The ISO contains UEFI (GRUB) and BIOS (isolinux) entries. Only the UEFI path
+  has executed lab evidence. BIOS boot is **unverified** and must pass a
+  disposable BIOS VM test before being relied on.
 - The custom ISO contains your generated `preseed.cfg` (with the password hash)
   — keep it private and delete it when done.
 - Downloaded and custom ISOs are gitignored.
@@ -503,8 +520,9 @@ and `inventory/group_vars/ssh_access.yml.example`). Ansible modules need a
 Python interpreter on the guest: keep `python3` (stdlib modules) and
 `python3-apt` (the `ansible.builtin.apt` module) in `EXTRA_PACKAGES`, or
 install them on an already-installed guest before the first apply. The full
-rebuild-to-lockout procedure, including the approval window and recovery,
-is documented in `docs/runbooks/ssh-lab-bootstrap.md`.
+rebuild-and-key-only procedure, retained human console/sudo passwords, the
+approval window and recovery are documented in
+`docs/runbooks/ssh-lab-bootstrap.md`.
 
 Then perform the baseline update and checkpoint procedure from the project VM
 guide. Keep the VM isolated from production VLANs and production credentials.
@@ -516,9 +534,10 @@ A rootless Podman + Quadlet viability run is recorded in
 On a minimal ifupdown install, system `network-online.target` was not started at
 boot, so Podman's rootless Quadlet wait unit timed out after 90 s and delayed the
 user manager. A disposable-lab-only drop-in adding
-`Wants=network-online.target` to `multi-user.target` fixed it. The existing
+`Wants=network-online.target` to `multi-user.target` avoided the delay in that
+run. It does not implement a real DHCP/connectivity wait. The existing
 `post-install` snapshot remained the only restore point; this is lab evidence,
-not production configuration.
+not production configuration or a network-readiness guarantee.
 
 ### Snapshots and teardown
 
@@ -534,9 +553,12 @@ When the lab VM is no longer needed, delete `"$DISK_IMAGE"`, `"$OVMF_VARS_FILE"`
 and the preseed ISO. All three are gitignored, and the ISO contains the password
 hash of the configured user.
 
-## Verified lab run
+## Historical verified lab run
 
-The QEMU/KVM procedure above was executed end to end on 2026-11-15:
+The QEMU/KVM procedure was executed end to end on 2026-11-15, before the
+mandatory checksum and explicit MBR-template changes. Those newer input and
+repack changes have static validation only and require a fresh disposable UEFI
+build/install test before reliance:
 
 | Item | Value |
 | --- | --- |

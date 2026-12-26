@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 ISO_URL="${ISO_URL:-https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot/mini.iso}"
 ISO_FILE="${ISO_FILE:-mini.iso}"
+ISO_SHA256="${ISO_SHA256:-}"
+ISO_MBR_FILE="${ISO_MBR_FILE:-/usr/lib/ISOLINUX/isohdpfx.bin}"
 PRESEED_FILE="${PRESEED_FILE:-preseed.cfg}"
 OUTPUT_ISO="${OUTPUT_ISO:-}"
 CUSTOM_POST_INSTALL="${CUSTOM_POST_INSTALL:-custom-post-install.sh}"
@@ -16,7 +18,7 @@ require_cmd() {
   fi
 }
 
-for cmd in 7z awk cpio curl gzip mktemp tr xorriso zcat; do
+for cmd in 7z awk cpio curl gzip mktemp sha256sum tr xorriso zcat; do
   require_cmd "$cmd"
 done
 
@@ -30,6 +32,12 @@ else
 fi
 
 cd "$SCRIPT_DIR"
+
+if [[ ! "$ISO_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+  echo "ERROR: ISO_SHA256 must contain the verified SHA-256 digest for $ISO_FILE." >&2
+  echo "Obtain it from the selected Debian image's signed checksum metadata." >&2
+  exit 1
+fi
 
 if [[ ! -f "$PRESEED_FILE" ]]; then
   bash "${SCRIPT_DIR}/prepare-preseed.sh"
@@ -45,8 +53,14 @@ if [[ ! -f "$ISO_FILE" ]]; then
     echo "ERROR: ISO_FILE does not exist and ISO_URL is empty." >&2
     exit 1
   fi
-  curl -L -o "$ISO_FILE" "$ISO_URL"
+  curl --fail --location --show-error -o "$ISO_FILE" "$ISO_URL"
 fi
+
+printf '%s  %s\n' "$ISO_SHA256" "$ISO_FILE" | sha256sum -c -
+[[ -r "$ISO_MBR_FILE" ]] || {
+  echo "ERROR: BIOS MBR template not found: $ISO_MBR_FILE (install syslinux-utils or set ISO_MBR_FILE)." >&2
+  exit 1
+}
 
 preseed_value() {
   local pattern="$1"
@@ -150,7 +164,7 @@ menuentry 'Install' {
 EOF
 
 rm -f -- "$OUT"
-xorriso -as mkisofs -o "$OUT" -isohybrid-mbr "$ISO_FILE" -c boot.cat -b isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat -V DEBIAN_PRESEED -J -joliet-long -r "$T" >/dev/null
+xorriso -as mkisofs -o "$OUT" -isohybrid-mbr "$ISO_MBR_FILE" -c boot.cat -b isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat -V DEBIAN_PRESEED -J -joliet-long -r "$T" >/dev/null
 
 echo "DONE"
 ls -lh -- "$OUT"
