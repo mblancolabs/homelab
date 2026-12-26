@@ -197,16 +197,25 @@
            ssh_access_automation_keys}) }}
 
 - name: Look up home directories and primary groups of managed users
+  # ansible.builtin.getent takes exactly one key per call; look each managed
+  # user up individually and merge the per-user facts below.
   ansible.builtin.getent:
     database: passwd
-    key: "{{ ssh_access_keys_by_user.keys() | sort | join(',') }}"
+    key: "{{ item }}"
   become: true
+  register: ssh_access_passwd_lookups
+  loop: "{{ ssh_access_keys_by_user.keys() | sort | list }}"
+  loop_control:
+    label: "{{ item }}"
 
 - name: Record passwd lookup map for managed users
   ansible.builtin.set_fact:
     ssh_access_passwd_map: >-
-      {{ ssh_access_passwd_entries.ansible_facts.getent_passwd |
-         default({}, true) }}
+      {{ (ssh_access_passwd_map | default({}, true)) |
+         combine(item.ansible_facts.getent_passwd) }}
+  loop: "{{ ssh_access_passwd_lookups.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Assert managed users exist with valid home directories
   ansible.builtin.assert:
@@ -228,7 +237,7 @@
     path: "{{ ssh_access_passwd_map[item][4] }}/.ssh"
     state: directory
     owner: "{{ item }}"
-    group: "{{ ssh_access_passwd_map[item][3] }}"
+    group: "{{ ssh_access_passwd_map[item][2] }}"
     mode: "0700"
   become: true
   loop: "{{ ssh_access_keys_by_user.keys() | list }}"
@@ -239,7 +248,7 @@
   ansible.builtin.copy:
     dest: "{{ ssh_access_passwd_map[item][4] }}/.ssh/authorized_keys"
     owner: "{{ item }}"
-    group: "{{ ssh_access_passwd_map[item][3] }}"
+    group: "{{ ssh_access_passwd_map[item][2] }}"
     mode: "0600"
     content: "{{ ssh_access_keys_by_user[item] | join('\n') + '\n' }}"
   become: true
@@ -253,7 +262,7 @@
     path: "{{ ssh_access_passwd_map[item][4] }}/.ssh/authorized_keys"
     state: touch
     owner: "{{ item }}"
-    group: "{{ ssh_access_passwd_map[item][3] }}"
+    group: "{{ ssh_access_passwd_map[item][2] }}"
     mode: "0600"
     access_time: preserve
     modification_time: preserve
@@ -269,7 +278,7 @@
     line: "{{ item.1 }}"
     state: present
     owner: "{{ item.0.key }}"
-    group: "{{ ssh_access_passwd_map[item.0.key][3] }}"
+    group: "{{ ssh_access_passwd_map[item.0.key][2] }}"
     mode: "0600"
   become: true
   loop: "{{ ssh_access_keys_by_user | dict2items | subelements('value') }}"

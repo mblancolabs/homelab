@@ -6,6 +6,9 @@ lab_vm_management_address: "REPLACE_WITH_LAB_VM_MANAGEMENT_ADDRESS"
 # Host port of the loopback-bound QEMU SSH forward (see start-lab-vm.sh
 # SSH_PORT default) for the disposable lab VM.
 lab_vm_ssh_port: "REPLACE_WITH_LAB_VM_SSH_PORT"
+# Pin the interpreter instead of relying on discovery (EXTRA_PACKAGES in
+# preseed.conf must install python3 and python3-apt for Ansible modules).
+ansible_python_interpreter: "/usr/bin/python3"
 
 # Optional: enable systemd user lingering for an existing lab user.
 podman_base_enable_linger: false
