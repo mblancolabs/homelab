@@ -50,24 +50,31 @@
         (ssh_access_effective_sshd_config.stdout_lines |
         select('match', '^maxauthtries ' ~ (ssh_access_max_auth_tries | int)
         ~ '$') | list | length) == 1
+      # sshd -T dumps accumulating keywords (AllowGroups/AllowUsers) one line
+      # per value; gather every token across all allowgroups lines and require
+      # the effective set to be exactly ssh_access_allow_groups.
       - >-
-        (ssh_access_effective_sshd_config.stdout_lines |
-        select('match', '^allowgroups ') | list | length) == 1
+        ((ssh_access_effective_sshd_config.stdout_lines |
+        select('match', '^allowgroups ') | map('regex_replace',
+        '^allowgroups ', '') | join(' ')).split() | length) ==
+        (ssh_access_allow_groups | length)
       - >-
         ssh_access_allow_groups | difference(
         (ssh_access_effective_sshd_config.stdout_lines |
-        select('match', '^allowgroups ') | first | default('')).split()[1:]
-        ) | length == 0
+        select('match', '^allowgroups ') | map('regex_replace',
+        '^allowgroups ', '') | join(' ')).split()) | length == 0
       - >-
         (ssh_access_allow_users | default([], true) | length) == 0 or
-        (ssh_access_effective_sshd_config.stdout_lines |
-        select('match', '^allowusers ') | list | length) == 1
+        ((ssh_access_effective_sshd_config.stdout_lines |
+        select('match', '^allowusers ') | map('regex_replace',
+        '^allowusers ', '') | join(' ')).split() | length) ==
+        (ssh_access_allow_users | default([], true) | length)
       - >-
         (ssh_access_allow_users | default([], true) | length) == 0 or
         ssh_access_allow_users | difference(
         (ssh_access_effective_sshd_config.stdout_lines |
-        select('match', '^allowusers ') | first | default('')).split()[1:]
-        ) | length == 0
+        select('match', '^allowusers ') | map('regex_replace',
+        '^allowusers ', '') | join(' ')).split()) | length == 0
     fail_msg: >-
       Effective sshd configuration from 'sshd -T' does not match the ADR-012
       key-only policy. Check Include ordering in /etc/ssh/sshd_config before
