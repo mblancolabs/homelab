@@ -10,8 +10,11 @@ items below.
 SSH note (ADR-012): key-only hardening locks managed administrator passwords,
 so console password login for those accounts is unavailable. Test SSH lockout
 rollback from the verified console on the disposable VM (T-013) before any
-production change; production SSH recovery requires separate explicit approval
-and an independently verified out-of-band path.
+production change; the lab procedure, including the non-destructive snapshot
+rollback proof, is documented in
+[`ssh-lab-bootstrap.md`](ssh-lab-bootstrap.md). Production SSH recovery
+requires separate explicit approval and an independently verified
+out-of-band path.
 
 Required procedures:
 

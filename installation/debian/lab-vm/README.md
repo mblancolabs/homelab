@@ -502,7 +502,9 @@ For Ansible, the untracked `inventory/lab.yml` places this VM in both the
 and `inventory/group_vars/ssh_access.yml.example`). Ansible modules need a
 Python interpreter on the guest: keep `python3` (stdlib modules) and
 `python3-apt` (the `ansible.builtin.apt` module) in `EXTRA_PACKAGES`, or
-install them on an already-installed guest before the first apply.
+install them on an already-installed guest before the first apply. The full
+rebuild-to-lockout procedure, including the approval window and recovery,
+is documented in `docs/runbooks/ssh-lab-bootstrap.md`.
 
 Then perform the baseline update and checkpoint procedure from the project VM
 guide. Keep the VM isolated from production VLANs and production credentials.

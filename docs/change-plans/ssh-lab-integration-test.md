@@ -104,13 +104,18 @@ ansible-playbook -i inventory/lab.yml playbooks/ssh-access.yml \
 # ssh_access_automation_key_prompt_passphrase: false in private vars.
 ```
 
-Phase 2 (connecting as `ssh_access_automation_user` via the private
-inventory; the role dispatches to the lock-only path and runs explicit
-`sudo -n /usr/sbin/usermod -L <admin>` argv without become):
+Phase 2 (connecting as `ssh_access_automation_user`; the role dispatches to
+the lock-only path and runs explicit `sudo -n /usr/sbin/usermod -L <admin>`
+argv without become). Extra vars are required: the inventory's host-level
+`ansible_user` outranks the CLI `-u` flag, so the connection user must be
+overridden with `-e`, and the automation key must be passed explicitly
+unless an `ssh-agent` already holds it:
 
 ```bash
 ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i inventory/lab.yml -u "<PRIVATE_AUTOMATION_USER>" \
+ansible-playbook -i inventory/lab.yml \
+  -e "ansible_user=<AUTOMATION_USER>" \
+  -e "ansible_ssh_private_key_file=<PRIVATE_AUTOMATION_KEY_PATH>" \
   playbooks/ssh-access.yml
 ```
 

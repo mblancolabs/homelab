@@ -79,6 +79,8 @@ real values, secrets and recovery material out of Git.
 
 - Debian 13 (Trixie) lab VM preseed:
   [`installation/debian/lab-vm/`](installation/debian/lab-vm/).
+- Key-only SSH lab bootstrap runbook (ADR-012):
+  [`docs/runbooks/ssh-lab-bootstrap.md`](docs/runbooks/ssh-lab-bootstrap.md).
 - Rootless Podman + Quadlet QEMU lab results:
   [`tests/integration/podman-quadlet-results.md`](tests/integration/podman-quadlet-results.md).
 - Test plan and status: [`tests/test-plan.md`](tests/test-plan.md).

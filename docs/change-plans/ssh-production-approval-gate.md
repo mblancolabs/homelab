@@ -37,10 +37,13 @@ ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml --check --diff
 ANSIBLE_ROLES_PATH=roles \
 ansible-playbook -i <PRIVATE_INVENTORY> playbooks/ssh-access.yml --limit <APPROVED_HOST>
 # Phase 2 (dedicated automation user, only after reviewed sudoers scope;
-# locks admin passwords via scoped 'usermod -L <admin>'):
+# locks admin passwords via scoped 'usermod -L <admin>'. Override the
+# connection user with -e: inventory host-level ansible_user outranks -u):
 ANSIBLE_ROLES_PATH=roles \
-ansible-playbook -i <PRIVATE_INVENTORY> -u "<PRIVATE_AUTOMATION_USER>" \
-  playbooks/ssh-access.yml --limit <APPROVED_HOST>
+ansible-playbook -i <PRIVATE_INVENTORY> --limit <APPROVED_HOST> \
+  -e "ansible_user=<PRIVATE_AUTOMATION_USER>" \
+  -e "ansible_ssh_private_key_file=<PRIVATE_AUTOMATION_KEY_PATH>" \
+  playbooks/ssh-access.yml
 ```
 
 Privileges: Ansible `become: true` (root) via the approved sudo path; physical

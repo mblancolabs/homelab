@@ -140,6 +140,10 @@ documented in the change plan.
 
 ## Usage (requires explicit approval)
 
+The end-to-end lab procedure — rebuild, snapshot and console gates, the
+approval window, both phases, validation probes and recovery — is documented
+in `docs/runbooks/ssh-lab-bootstrap.md`.
+
 Copy `inventory/group_vars/ssh_access.yml.example` to the untracked
 `inventory/group_vars/ssh_access.yml`, replace every `REPLACE_WITH_*` value,
 set the attestations only after verification, then (from the repo root)
