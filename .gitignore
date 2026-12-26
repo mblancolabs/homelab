@@ -3,7 +3,9 @@ __pycache__/
 *.py[cod]
 .inventory/
 inventory/hosts.yml
+inventory/lab.yml
 inventory/group_vars/all.yml
+inventory/group_vars/lab_vms.yml
 .vault-pass
 *.vault
 .env

@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: Project maintainers
+  description: >-
+    Generic Debian Podman/Quadlet prerequisites for disposable lab VMs
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+dependencies: []

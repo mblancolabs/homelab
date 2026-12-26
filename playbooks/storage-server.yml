@@ -1,0 +1,11 @@
+---
+- name: Storage server configuration placeholder
+  hosts: storage_servers
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Explain implementation boundary
+      ansible.builtin.debug:
+        msg: >-
+          Not implemented: verify disk identity, filesystem, backup and
+          recovery first.

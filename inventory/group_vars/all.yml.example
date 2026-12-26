@@ -1,0 +1,9 @@
+---
+# Replace placeholders in a PRIVATE, untracked inventory file.
+# Do not put passwords, tokens, private keys or recovery material here.
+admin_user: "REPLACE_WITH_ADMIN_USER"
+app_server_management_address: "REPLACE_WITH_APP_SERVER_ADDRESS"
+storage_server_management_address: "REPLACE_WITH_STORAGE_SERVER_ADDRESS"
+
+# Confirm these against the actual network; do not infer VLAN IDs or subnets.
+trusted_admin_cidr: "REPLACE_WITH_VERIFIED_CIDR"

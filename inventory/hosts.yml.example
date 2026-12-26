@@ -1,0 +1,13 @@
+---
+all:
+  children:
+    application_servers:
+      hosts:
+        app01:
+          ansible_host: "{{ app_server_management_address }}"
+          ansible_user: "{{ admin_user }}"
+    storage_servers:
+      hosts:
+        storage01:
+          ansible_host: "{{ storage_server_management_address }}"
+          ansible_user: "{{ admin_user }}"

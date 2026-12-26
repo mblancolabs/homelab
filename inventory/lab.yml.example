@@ -1,0 +1,10 @@
+---
+# Copy to a PRIVATE, untracked inventory/lab.yml and replace placeholders.
+# Disposable Debian lab VM only; never point this at a physical/production host.
+all:
+  children:
+    lab_vms:
+      hosts:
+        lab_vm01:
+          ansible_host: "{{ lab_vm_management_address }}"
+          ansible_user: "{{ admin_user }}"

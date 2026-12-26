@@ -1,0 +1,10 @@
+---
+- name: Home server configuration entry point
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Stop until host-specific baseline is reviewed
+      ansible.builtin.debug:
+        msg: >-
+          Starter template only. No host-changing roles are enabled. Adapt the
+          inventory, complete safety review and implement roles before use.

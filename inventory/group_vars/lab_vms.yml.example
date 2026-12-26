@@ -1,0 +1,13 @@
+---
+# Copy to a PRIVATE, untracked inventory/group_vars/lab_vms.yml.
+# No passwords, tokens, private keys or recovery material belong here.
+admin_user: "REPLACE_WITH_ADMIN_USER"
+lab_vm_management_address: "REPLACE_WITH_LAB_VM_MANAGEMENT_ADDRESS"
+
+# Optional: enable systemd user lingering for an existing lab user.
+podman_base_enable_linger: false
+podman_base_linger_user: "REPLACE_WITH_LAB_USER"
+
+# Optional lab-only workaround for minimal ifupdown guests; default off.
+# See tests/integration/podman-quadlet-results.md. Never enable on production.
+podman_base_enable_network_online_dropin: false

@@ -1,0 +1,122 @@
+---
+- name: Assert Debian family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'Debian'
+    fail_msg: >-
+      podman_base supports Debian-family hosts only; detected
+      '{{ ansible_os_family | default('unknown', true) }}'.
+
+- name: Assert package list is valid
+  ansible.builtin.assert:
+    that:
+      - podman_base_packages is defined
+      - podman_base_packages is sequence
+      - podman_base_packages | length > 0
+      - >-
+        podman_base_packages | select('string') | list | length ==
+        podman_base_packages | length
+    fail_msg: >-
+      podman_base_packages must be a non-empty list of Debian package names.
+
+- name: Assert linger prerequisites when linger is enabled
+  ansible.builtin.assert:
+    that:
+      - podman_base_linger_user is defined
+      - podman_base_linger_user is string
+      - podman_base_linger_user | length > 0
+      - podman_base_linger_user is match('^[a-z_][a-z0-9_-]*$')
+    fail_msg: >-
+      podman_base_enable_linger requires podman_base_linger_user to be a valid
+      existing Debian username (lowercase letters, digits, '-' and '_').
+  when: podman_base_enable_linger | bool
+
+- name: Assert lab drop-in path when the workaround is enabled
+  ansible.builtin.assert:
+    that:
+      - podman_base_network_online_drop_in_path is defined
+      - podman_base_network_online_drop_in_path is string
+      - podman_base_network_online_drop_in_path | length > 0
+      - podman_base_network_online_drop_in_path.startswith('/')
+      - not podman_base_network_online_drop_in_path.endswith('/')
+      - >-
+        '..' not in podman_base_network_online_drop_in_path.split('/')
+    fail_msg: >-
+      podman_base_enable_network_online_dropin requires
+      podman_base_network_online_drop_in_path to be an absolute file path
+      without '..' segments.
+  when: podman_base_enable_network_online_dropin | bool
+
+- name: Install Podman and rootless prerequisites
+  ansible.builtin.apt:
+    name: "{{ podman_base_packages }}"
+    state: present
+    update_cache: "{{ podman_base_apt_update_cache | bool }}"
+  become: true
+
+- name: Check that the configured linger user exists
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_base_linger_user }}"
+  become: true
+  register: podman_base_linger_user_entry
+  when: podman_base_enable_linger | bool
+
+- name: Assert the configured linger user exists
+  ansible.builtin.assert:
+    that:
+      - >-
+        podman_base_linger_user in
+        (podman_base_linger_user_entry.ansible_facts.getent_passwd |
+        default({}, true))
+    fail_msg: >-
+      podman_base_linger_user '{{ podman_base_linger_user }}' does not exist on
+      this host. Create the lab user before enabling linger.
+  when: podman_base_enable_linger | bool
+
+- name: Check current systemd user linger state
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - show-user
+      - "{{ podman_base_linger_user }}"
+      - --property=Linger
+  become: true
+  changed_when: false
+  register: podman_base_linger_state
+  when: podman_base_enable_linger | bool
+
+- name: Enable systemd user linger for the configured lab user
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - enable-linger
+      - "{{ podman_base_linger_user }}"
+  become: true
+  changed_when: true
+  when:
+    - podman_base_enable_linger | bool
+    - podman_base_linger_state.stdout | trim != 'Linger=yes'
+
+- name: Ensure parent directory exists for the lab drop-in
+  ansible.builtin.file:
+    path: "{{ podman_base_network_online_drop_in_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: podman_base_enable_network_online_dropin | bool
+
+- name: Apply opt-in lab-only network-online.target drop-in
+  ansible.builtin.copy:
+    dest: "{{ podman_base_network_online_drop_in_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Wants=network-online.target
+  become: true
+  notify: Reload systemd daemon
+  when: podman_base_enable_network_online_dropin | bool

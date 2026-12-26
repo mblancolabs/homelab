@@ -1,0 +1,18 @@
+---
+# Safe, generic defaults only. Deployment-specific values belong in an
+# untracked inventory or group_vars/host_vars file.
+podman_base_packages:
+  - podman
+  - uidmap
+  - slirp4netns
+
+podman_base_apt_update_cache: false
+
+# Optional lab-only features; both are disabled by default.
+podman_base_enable_linger: false
+podman_base_enable_network_online_dropin: false
+
+# Generic systemd drop-in path for the opt-in lab workaround documented in
+# tests/integration/podman-quadlet-results.md. Override only in private vars.
+podman_base_network_online_drop_in_path: >-
+  /etc/systemd/system/multi-user.target.d/10-network-online.conf
