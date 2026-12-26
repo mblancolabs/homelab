@@ -164,6 +164,10 @@ a console/key login check. No production rollback is claimed as tested.
 
 - Static checks: `make check` (yamllint, Ansible syntax on example
   inventories, ansible-lint, shellcheck, Markdown lint).
-- Disposable-VM integration, key-only verification and rollback (T-013) are
-  **pending** explicit human approval and a fresh snapshot.
-- No VM integration or physical acceptance is claimed.
+- Disposable-VM integration (T-013) was executed on 2026-12-26 under
+  approval `T-013-LAB`: key-only policy live on the running `sshd`, scoped
+  automation sudo verified, zero-change re-applies for both phases, and
+  rollback proven on an exported snapshot copy. See
+  `docs/change-plans/ssh-lab-integration-test.md` section 9.
+- No production integration or physical acceptance is claimed; production
+  remains gated by `docs/change-plans/ssh-production-approval-gate.md`.
