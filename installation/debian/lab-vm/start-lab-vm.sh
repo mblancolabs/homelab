@@ -91,17 +91,17 @@ port_in_use() {
 detect_accel() {
   if (( FORCE_TCG )); then
     warn "Forcing software emulation (TCG); installation and boot will be very slow."
-    ACCEL_ARGS=(-machine q35,accel=tcg -cpu max)
+    ACCEL_ARGS=('-machine' 'q35,accel=tcg' '-cpu' 'max')
     return
   fi
   if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-    ACCEL_ARGS=(-machine q35,accel=kvm -cpu host)
+    ACCEL_ARGS=('-machine' 'q35,accel=kvm' '-cpu' 'host')
     return
   fi
   warn "/dev/kvm is not readable and writable by $(id -un)."
   warn "Add the user to the kvm group (sudo usermod -aG kvm <user>, then newgrp kvm or re-login)."
   warn "Falling back to software emulation (TCG); this is very slow."
-  ACCEL_ARGS=(-machine q35,accel=tcg -cpu max)
+  ACCEL_ARGS=('-machine' 'q35,accel=tcg' '-cpu' 'max')
 }
 
 while [[ $# -gt 0 ]]; do
@@ -131,8 +131,10 @@ done
 
 [[ -n "$VM_MEMORY" && "$VM_MEMORY" =~ ^[0-9]+$ ]] || die "VM_MEMORY must be a number of megabytes."
 [[ -n "$VM_CPUS" && "$VM_CPUS" =~ ^[1-9][0-9]*$ ]] || die "VM_CPUS must be a positive integer."
-[[ "$SSH_PORT" =~ ^[0-9]+$ ]] && (( SSH_PORT >= 1 && SSH_PORT <= 65535 )) \
-  || die "SSH_PORT must be a TCP port between 1 and 65535."
+if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]] || \
+   (( SSH_PORT < 1 || SSH_PORT > 65535 )); then
+  die "SSH_PORT must be a TCP port between 1 and 65535."
+fi
 [[ "$DISPLAY_MODE" =~ ^(gtk|none|vnc)$ ]] || die "DISPLAY_MODE must be gtk, none or vnc."
 [[ "$VNC_DISPLAY" =~ ^:[0-9]+$ ]] || die "VNC_DISPLAY must look like :1 (a display number prefixed by a colon)."
 
