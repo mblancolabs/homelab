@@ -499,7 +499,10 @@ For Ansible, the untracked `inventory/lab.yml` places this VM in both the
 `lab_vms` and `ssh_access` groups, with
 `lab_vm_management_address: "127.0.0.1"` and `lab_vm_ssh_port` matching the
 `SSH_PORT` of `start-lab-vm.sh` (see `inventory/group_vars/lab_vms.yml.example`
-and `inventory/group_vars/ssh_access.yml.example`).
+and `inventory/group_vars/ssh_access.yml.example`). Ansible modules need a
+Python interpreter on the guest: keep `python3` (stdlib modules) and
+`python3-apt` (the `ansible.builtin.apt` module) in `EXTRA_PACKAGES`, or
+install them on an already-installed guest before the first apply.
 
 Then perform the baseline update and checkpoint procedure from the project VM
 guide. Keep the VM isolated from production VLANs and production credentials.

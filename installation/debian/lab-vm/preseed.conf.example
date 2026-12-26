@@ -23,7 +23,7 @@ MIRROR_COUNTRY="manual"
 MIRROR_HOSTNAME="deb.debian.org"
 MIRROR_DIRECTORY="/debian"
 BOOTDEV="default"
-EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
+EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny,python3,python3-apt"
 TASKSEL="ssh-server"
 UPGRADE="safe-upgrade"
 
