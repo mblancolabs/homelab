@@ -1,0 +1,35 @@
+---
+name: Bug report
+description: Report a reproducible defect without private infrastructure data
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Remove all secrets, hostnames, addresses and personal key comments. Do
+        not use a public issue for an exploitable vulnerability; see
+        SECURITY.md.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem
+      description: What failed, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide sanitized commands, inputs and observed output.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation context
+      description: >-
+        State whether this was static analysis, a disposable VM, or physical
+        hardware. Include tool versions and rollback impact where relevant.
+    validations:
+      required: true

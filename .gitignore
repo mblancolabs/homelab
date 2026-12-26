@@ -1,11 +1,21 @@
 .venv/
+.ansible/
+.cache/
+.pytest_cache/
+.coverage
 __pycache__/
 *.py[cod]
+
+# Real Ansible inventory and deployment variables. Sanitized *.example files
+# do not match these patterns and remain tracked.
 .inventory/
-inventory/hosts.yml
-inventory/lab.yml
-inventory/group_vars/all.yml
-inventory/group_vars/lab_vms.yml
+inventory/*.yml
+inventory/*.yaml
+inventory/*.ini
+inventory/*.json
+inventory/group_vars/*.yml
+inventory/group_vars/*.yaml
+inventory/host_vars/
 .vault-pass
 *.vault
 .env
@@ -19,6 +29,11 @@ inventory/group_vars/lab_vms.yml
 *.tfstate.*
 .terraform/
 *.retry
+.ssh/
+id_ed25519
+id_ed25519_*
+id_rsa
+id_rsa_*
 .DS_Store
 Thumbs.db
 
@@ -33,7 +48,6 @@ installation/debian/lab-vm/preseed-*.cfg
 installation/debian/lab-vm/preseed.conf
 
 # Private SSH administration variables and lab preseed authorized_keys input
-inventory/group_vars/ssh_access.yml
 installation/debian/lab-vm/authorized_keys
 installation/debian/lab-vm/authorized_keys.*
 !installation/debian/lab-vm/authorized_keys.example

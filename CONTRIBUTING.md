@@ -44,5 +44,5 @@ beyond one specific home network.
 ## Security reports
 
 Do not open a public issue for an exploitable vulnerability or exposed secret.
-Contact the maintainers privately through the repository's configured security
-reporting channel, if enabled.
+Follow [`SECURITY.md`](SECURITY.md) for private reporting and sanitized report
+requirements.

@@ -1,50 +1,59 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help check yaml ansible-syntax ansible-lint shellcheck markdown
+.PHONY: help check yaml ansible-syntax ansible-lint bash-syntax shellcheck markdown unit secret-scan
 
 help:
-	@echo "Targets:"
-	@echo "  make check           Run available static checks"
-	@echo "  make yaml            Validate YAML files (requires yamllint)"
-	@echo "  make ansible-syntax  Validate playbook syntax (requires ansible)"
-	@echo "  make ansible-lint    Lint Ansible (requires ansible-lint)"
-	@echo "  make shellcheck      Lint shell scripts (requires shellcheck)"
-	@echo "  make markdown        Lint Markdown (requires markdownlint-cli2)"
+	@echo "Targets (missing required tools are errors):"
+	@echo "  make check           Run all static checks and unit tests"
+	@echo "  make yaml            Validate YAML files"
+	@echo "  make ansible-syntax  Validate playbook syntax"
+	@echo "  make ansible-lint    Lint Ansible without network access"
+	@echo "  make bash-syntax     Parse all shell scripts"
+	@echo "  make shellcheck      Lint all shell scripts"
+	@echo "  make markdown        Lint Markdown"
+	@echo "  make unit            Run local shell unit tests"
+	@echo "  make secret-scan     Scan full Git history with gitleaks"
 
-check: yaml ansible-syntax ansible-lint shellcheck markdown
+check: yaml ansible-syntax ansible-lint bash-syntax shellcheck markdown unit secret-scan
 
 yaml:
-	@if command -v yamllint >/dev/null; then \
-		yamllint -d "{extends: default, ignore: ['.venv/', 'inventory/lab.yml', './inventory/lab.yml', 'inventory/hosts.yml', './inventory/hosts.yml', 'inventory/group_vars/*.yml', './inventory/group_vars/*.yml']}" .; \
-	else echo "SKIP: yamllint not installed"; fi
+	@command -v yamllint >/dev/null || { echo "ERROR: yamllint is required"; exit 1; }
+	yamllint -d "{extends: default, ignore: ['.venv/', '.ansible/', 'inventory/*.yml', 'inventory/*.yaml', 'inventory/group_vars/*.yml', 'inventory/group_vars/*.yaml', 'inventory/host_vars/']}" .
 
 ansible-syntax:
-	@if command -v ansible-playbook >/dev/null; then \
-		ANSIBLE_ROLES_PATH=roles \
-		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
-		ansible-playbook -i inventory/hosts.yml.example playbooks/site.yml --syntax-check && \
-		ANSIBLE_ROLES_PATH=roles \
-		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
-		ansible-playbook -i inventory/lab.yml.example playbooks/lab-baseline.yml --syntax-check && \
-		ANSIBLE_ROLES_PATH=roles \
-		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
-		ansible-playbook -i inventory/hosts.yml.example playbooks/ssh-access.yml --syntax-check && \
-		ANSIBLE_ROLES_PATH=roles \
-		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
-		ansible-playbook -i inventory/lab.yml.example playbooks/ssh-access.yml --syntax-check; \
-	else echo "SKIP: ansible-playbook not installed"; fi
+	@command -v ansible-playbook >/dev/null || { echo "ERROR: ansible-playbook is required"; exit 1; }
+	ANSIBLE_ROLES_PATH=roles \
+	ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+	ansible-playbook -i inventory/hosts.yml.example playbooks/site.yml --syntax-check
+	ANSIBLE_ROLES_PATH=roles \
+	ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+	ansible-playbook -i inventory/lab.yml.example playbooks/lab-baseline.yml --syntax-check
+	ANSIBLE_ROLES_PATH=roles \
+	ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+	ansible-playbook -i inventory/hosts.yml.example playbooks/ssh-access.yml --syntax-check
+	ANSIBLE_ROLES_PATH=roles \
+	ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+	ansible-playbook -i inventory/lab.yml.example playbooks/ssh-access.yml --syntax-check
 
 ansible-lint:
-	@if command -v ansible-lint >/dev/null; then ansible-lint playbooks roles; \
-	else echo "SKIP: ansible-lint not installed"; fi
+	@command -v ansible-lint >/dev/null || { echo "ERROR: ansible-lint is required"; exit 1; }
+	ansible-lint --offline playbooks roles
+
+bash-syntax:
+	find scripts installation tests/unit -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
 
 shellcheck:
-	@if command -v shellcheck >/dev/null; then \
-		find scripts installation -type f -name '*.sh' -print0 | xargs -0 -r shellcheck; \
-	else echo "SKIP: shellcheck not installed"; fi
+	@command -v shellcheck >/dev/null || { echo "ERROR: shellcheck is required"; exit 1; }
+	find scripts installation tests/unit -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
 
 markdown:
-	@if command -v markdownlint-cli2 >/dev/null; then \
-		markdownlint-cli2 '**/*.md' '#.venv/**' '#.git/**'; \
-	else echo "SKIP: markdownlint-cli2 not installed"; fi
+	@command -v markdownlint-cli2 >/dev/null || { echo "ERROR: markdownlint-cli2 is required"; exit 1; }
+	markdownlint-cli2 '**/*.md' '#.venv/**' '#.ansible/**' '#.git/**'
+
+unit:
+	tests/unit/run.sh
+
+secret-scan:
+	@command -v gitleaks >/dev/null || { echo "ERROR: gitleaks is required"; exit 1; }
+	gitleaks git --no-banner --redact=100 .
