@@ -195,7 +195,31 @@ revert undoes all role changes.
 
 - [x] Approve this specific lab SSH change, snapshot, console verification
       and rollback procedure: `T-013-LAB` / `2026-12-26` / `Manuel`.
-- [ ] Confirm private key custody, `ssh_access.yml` values (including controller
+- [x] Confirm private key custody, `ssh_access.yml` values (including controller
       key path or supplied automation key) and the reviewed
       `ssh_access_sudoers_commands` list (including `usermod -L <admin>`).
-- [ ] Confirm attestation variables are set only for this approved window.
+- [x] Confirm attestation variables are set only for this approved window.
+
+## 9. Execution record (2026-12-26, T-013-LAB)
+
+- Fresh key-provisioned install from the updated preseed (python3,
+  python3-apt added to `EXTRA_PACKAGES`); console and key logins verified
+  by the approver; snapshot `post-install-keys` taken powered off.
+- Phase 1 (human admin, `--ask-become-pass`): controller automation key
+  generated passphrase-less, automation user/group, authorized_keys,
+  scoped sudoers rule and key-only `sshd` drop-in installed; handler chain
+  `sshd -t` -> `sshd -T` assert -> reload passed after fixing the
+  per-value `allowgroups` dump format (commits `1183975`, `1a9a40e`).
+  Re-apply reported `changed=0`.
+- §6 probes: admin key-only login OK; running `sshd` offers `publickey`
+  only; automation key login OK; `sudo -l` for the automation user shows
+  exactly `(root) NOPASSWD: /usr/sbin/usermod -L <admin>`.
+- Phase 2 (automation user via extra vars, no become): lock task `ok`,
+  `changed=0`, repeated apply `changed=0`.
+- Rollback verified without touching the live VM: exported the
+  `post-install-keys` snapshot to a copy, booted it on a second loopback
+  forward, confirmed the pre-change permissive policy (`publickey,password`
+  offered) and the absent automation account, then destroyed the copy.
+- Attestations were reset to `false` after the window closed. Console
+  password login for the locked admin account is expected to fail; that
+  final check and any post-policy snapshot remain with the approver.
