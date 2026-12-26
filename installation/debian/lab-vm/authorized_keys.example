@@ -1,0 +1,9 @@
+# Example first-time administrator public key file for the lab preseed.
+# Copy to PRIVATE, untracked installation/debian/lab-vm/authorized_keys and
+# replace the placeholder with each administrator's Ed25519 public key
+# (private key kept outside Git; passphrase optional but recommended;
+# see ADR-012).
+# Only when AUTHORIZED_KEYS_FILE points to that file does prepare-preseed.sh
+# inject these keys into the installer-created user's authorized_keys.
+# Blank lines and lines beginning with '#' are ignored.
+REPLACE_WITH_ADMIN_ED25519_PUBLIC_KEY

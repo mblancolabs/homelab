@@ -16,7 +16,7 @@ check: yaml ansible-syntax ansible-lint shellcheck markdown
 
 yaml:
 	@if command -v yamllint >/dev/null; then \
-		yamllint -d "{extends: default, ignore: '.venv/'}" .; \
+		yamllint -d "{extends: default, ignore: ['.venv/', 'inventory/lab.yml', './inventory/lab.yml', 'inventory/hosts.yml', './inventory/hosts.yml', 'inventory/group_vars/*.yml', './inventory/group_vars/*.yml']}" .; \
 	else echo "SKIP: yamllint not installed"; fi
 
 ansible-syntax:
@@ -26,7 +26,13 @@ ansible-syntax:
 		ansible-playbook -i inventory/hosts.yml.example playbooks/site.yml --syntax-check && \
 		ANSIBLE_ROLES_PATH=roles \
 		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
-		ansible-playbook -i inventory/lab.yml.example playbooks/lab-baseline.yml --syntax-check; \
+		ansible-playbook -i inventory/lab.yml.example playbooks/lab-baseline.yml --syntax-check && \
+		ANSIBLE_ROLES_PATH=roles \
+		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+		ansible-playbook -i inventory/hosts.yml.example playbooks/ssh-access.yml --syntax-check && \
+		ANSIBLE_ROLES_PATH=roles \
+		ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+		ansible-playbook -i inventory/lab.yml.example playbooks/ssh-access.yml --syntax-check; \
 	else echo "SKIP: ansible-playbook not installed"; fi
 
 ansible-lint:

@@ -1,0 +1,7 @@
+# Managed by Ansible role ssh_access (ADR-012). Do not edit locally.
+# Scoped NOPASSWD rules for the dedicated automation account only.
+# Human administrators remain members of {{ ssh_access_admin_group }} with
+# passworded sudo (no NOPASSWD grant in this file).
+{% for command in ssh_access_sudoers_commands %}
+{{ ssh_access_automation_user }} ALL=(root) NOPASSWD: {{ command }}
+{% endfor %}

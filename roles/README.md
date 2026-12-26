@@ -1,16 +1,20 @@
 # Ansible roles
 
-Implemented (disposable lab VM only):
+Implemented:
 
 - `podman_base` — Podman/Quadlet prerequisites for the disposable
   Debian 13 lab baseline (ADR-011); see
   [`podman_base/README.md`](podman_base/README.md).
+- `ssh_access` — parameterized key-only SSH administration, dedicated
+  automation user with scoped `NOPASSWD`, and fail-closed approval/recovery
+  gates (ADR-012); design/static code only, no execution authorized; see
+  [`ssh_access/README.md`](ssh_access/README.md).
 
 Proposed future roles (not implemented yet):
 
 - `debian_base` — minimal packages, time sync, baseline configuration.
-- `debian_hardening` — SSH, AppArmor, nftables, unattended upgrades and audit
-  tooling.
+- `debian_hardening` — AppArmor, nftables, unattended upgrades and audit
+  tooling (SSH is handled by `ssh_access`).
 - `podman_host` — production Podman installation and service account/storage
   decisions.
 - `quadlet_services` — reviewed Quadlet unit deployment.

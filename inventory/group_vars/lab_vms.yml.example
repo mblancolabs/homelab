@@ -3,6 +3,9 @@
 # No passwords, tokens, private keys or recovery material belong here.
 admin_user: "REPLACE_WITH_ADMIN_USER"
 lab_vm_management_address: "REPLACE_WITH_LAB_VM_MANAGEMENT_ADDRESS"
+# Host port of the loopback-bound QEMU SSH forward (see start-lab-vm.sh
+# SSH_PORT default) for the disposable lab VM.
+lab_vm_ssh_port: "REPLACE_WITH_LAB_VM_SSH_PORT"
 
 # Optional: enable systemd user lingering for an existing lab user.
 podman_base_enable_linger: false
@@ -11,3 +14,6 @@ podman_base_linger_user: "REPLACE_WITH_LAB_USER"
 # Optional lab-only workaround for minimal ifupdown guests; default off.
 # See tests/integration/podman-quadlet-results.md. Never enable on production.
 podman_base_enable_network_online_dropin: false
+
+# SSH administration (ADR-012) is a separate, explicitly approved playbook:
+# playbooks/ssh-access.yml with private group_vars/ssh_access.yml.

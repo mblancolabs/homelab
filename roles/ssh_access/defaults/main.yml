@@ -1,0 +1,53 @@
+---
+# Safe, generic defaults only. Deployment-specific values belong in an
+# untracked inventory, group_vars/ or host_vars/ file. See
+# inventory/group_vars/ssh_access.yml.example and ADR-012.
+
+ssh_access_package: openssh-server
+ssh_access_service_name: ssh
+ssh_access_sshd_bin: /usr/sbin/sshd
+ssh_access_sshd_config_dir: /etc/ssh/sshd_config.d
+ssh_access_sshd_config_drop_in_filename: 10-ssh-access.conf
+ssh_access_apt_update_cache: false
+
+# Debian's standard sudo group (used by the lab preseed) and a generic group
+# name for the dedicated automation account. Both are overridable.
+ssh_access_admin_group: sudo
+ssh_access_automation_group: ansible
+ssh_access_automation_user_shell: /bin/sh
+
+# Paths for the scoped sudoers file; validated with visudo -cf before install.
+ssh_access_sudoers_dir: /etc/sudoers.d
+ssh_access_sudoers_filename: ssh-access-automation
+ssh_access_visudo_bin: /usr/sbin/visudo
+
+# Phase-2 admin password locking runs explicit literal commands
+# ('sudo -n usermod -L <admin>') without become, because Ansible's become
+# wrapper cannot match a wildcard-free literal sudoers specification (ADR-012).
+ssh_access_usermod_bin: /usr/sbin/usermod
+ssh_access_sudo_bin: /usr/bin/sudo
+
+# Policy toggles. The approval and fail-closed gates below are NOT enabled by
+# default: the role refuses to change SSH access until they are attested.
+ssh_access_lock_admin_passwords: true
+ssh_access_exclusive_authorized_keys: true
+ssh_access_max_auth_tries: 3
+ssh_access_allow_users: []
+ssh_access_automation_extra_groups: []
+
+ssh_access_management_scope_verified: false
+ssh_access_recovery_verified: false
+
+# Automation user key (ADR-012). No pre-installation setup is required: when
+# ssh_access_automation_authorized_keys is empty, the first role run generates
+# an Ed25519 pair on the Ansible controller at this untracked, operator-chosen
+# path and installs only its public key on the host. A passphrase is optional;
+# the controller prompts once (leave blank for no passphrase) unless
+# ssh_access_automation_key_prompt_passphrase is false. Supplying public keys
+# disables generation.
+ssh_access_automation_authorized_keys: []
+ssh_access_automation_private_key_path: ""
+ssh_access_automation_key_generate: true
+ssh_access_automation_key_prompt_passphrase: true
+ssh_access_automation_key_comment: "ssh-access-automation"
+ssh_access_ssh_keygen_bin: /usr/bin/ssh-keygen

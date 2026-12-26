@@ -7,4 +7,10 @@ all:
       hosts:
         lab_vm01:
           ansible_host: "{{ lab_vm_management_address }}"
+          ansible_port: "{{ lab_vm_ssh_port }}"
           ansible_user: "{{ admin_user }}"
+    # Group membership loads the private group_vars/ssh_access.yml for
+    # playbooks/ssh-access.yml (same disposable VM in the lab).
+    ssh_access:
+      hosts:
+        lab_vm01:

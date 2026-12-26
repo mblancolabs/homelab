@@ -78,6 +78,50 @@ The Debian Installer `late_command` runs `usermod -aG sudo <USERNAME>` inside
 the target system so the configured account is a member of the `sudo` group
 after installation.
 
+### Optional first-time administrator SSH key (ADR-012)
+
+For the approved first-time SSH bootstrap path, prepare a separate Ed25519 key
+pair per **human administrator** outside Git (a passphrase is recommended but
+optional). Use the interactive helper from the repository root:
+
+```bash
+scripts/prepare-admin-ssh-keys.sh \
+  -o "<PRIVATE_ABSOLUTE_AUTHORIZED_KEYS_PATH>" \
+  -p "<PRIVATE_ABSOLUTE_NEW_KEY_PATH>"
+```
+
+The helper looks for Ed25519 public keys already on this computer (under
+`$HOME/.ssh` and any `--existing-key` paths), asks you to point to the ones to
+reuse, or generates a new Ed25519 key pair when needed (`ssh-keygen` prompts
+for an optional passphrase), then writes only public keys to the gitignored
+output file (`0600`). If set, load passphrases into `ssh-agent` for interactive
+Ansible runs; never commit private keys, passphrases or personal key comments.
+
+`AUTHORIZED_KEYS_FILE` may then point to that untracked, absolute-path file
+containing one or more Ed25519 **public** keys (see `authorized_keys.example`;
+the real `authorized_keys` file is gitignored). When set,
+`prepare-preseed.sh` validates every line and appends a base64-encoded
+`late_command` step that creates `.ssh` (`0700`) in the configured user's home
+directory (derived via `getent passwd`) and writes `authorized_keys` (`0600`)
+owned by that user. When `AUTHORIZED_KEYS_FILE` is unset (the default), the
+preseed injects no keys and behaves exactly as before; the generated
+`preseed.cfg` still contains the password hash and stays private.
+
+The automation account's SSH key is **not** created or set up before
+installation: `roles/ssh_access` generates it on the Ansible controller during
+its first run (or uses a key you explicitly supply) after the VM is installed.
+
+To adopt this path on the disposable lab VM, drop the existing password-only
+VM (delete its gitignored qcow2 disk, OVMF variable store, generated preseed
+and preseed ISO after stopping the VM), regenerate the preseed with
+`AUTHORIZED_KEYS_FILE` set, rebuild the custom ISO and reinstall with
+`./start-lab-vm.sh --create --install "<PRESEED_ISO>"`.
+
+This option is **off by default**, applies only to disposable lab VMs, and
+does not by itself disable password authentication: key-only hardening is
+applied separately by the `ssh_access` role after explicit approval, a fresh
+snapshot and a verified console recovery path (ADR-012).
+
 ## Customize and generate the preseed safely
 
 The repository contains only commit-safe files (`preseed.cfg.example`,
@@ -92,6 +136,9 @@ The repository contains only commit-safe files (`preseed.cfg.example`,
 
 2. Edit `preseed.conf` and replace every `REPLACE_WITH_*` placeholder,
    especially the required hostname, timezone, username, full name and lab disk.
+   Optionally set `AUTHORIZED_KEYS_FILE` (or pass it as an environment
+   variable) to inject first-time Ed25519 public keys; leave it empty to keep
+   key injection off.
    You can also override with environment variables (e.g.
    `TARGET_HOSTNAME=<HOSTNAME> DISK=/dev/vda ./prepare-preseed.sh`); environment
    values take precedence over `preseed.conf`. `TARGET_HOSTNAME` is used instead
@@ -447,6 +494,12 @@ From the host, over the forwarded port:
 ```bash
 ssh -p 2222 <USERNAME>@127.0.0.1
 ```
+
+For Ansible, the untracked `inventory/lab.yml` places this VM in both the
+`lab_vms` and `ssh_access` groups, with
+`lab_vm_management_address: "127.0.0.1"` and `lab_vm_ssh_port` matching the
+`SSH_PORT` of `start-lab-vm.sh` (see `inventory/group_vars/lab_vms.yml.example`
+and `inventory/group_vars/ssh_access.yml.example`).
 
 Then perform the baseline update and checkpoint procedure from the project VM
 guide. Keep the VM isolated from production VLANs and production credentials.

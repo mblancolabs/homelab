@@ -1,0 +1,59 @@
+---
+# Copy to PRIVATE, untracked inventory/group_vars/ssh_access.yml and replace
+# every REPLACE_WITH_* value. Never commit real keys, passwords, hostnames,
+# IPs, or private approval details. See ADR-012 and
+# roles/ssh_access/README.md.
+
+# Explicit human approval for THIS change. Both attestations must remain false
+# until a human verifies isolated management/VPN-only reachability (no direct
+# WAN fallback) and the snapshot + console recovery path.
+ssh_access_approval_reference: "REPLACE_WITH_APPROVED_CHANGE_ID"
+ssh_access_management_scope_verified: false
+ssh_access_recovery_verified: false
+
+# Dedicated automation account. Created by roles/ssh_access during the first
+# apply (phase 1), which connects as an existing key-provisioned human admin;
+# not created by the lab preseed.
+ssh_access_automation_user: "REPLACE_WITH_AUTOMATION_USER"
+ssh_access_automation_group: "REPLACE_WITH_AUTOMATION_GROUP"
+
+# Automation SSH key: no pre-installation key setup is needed. If this list is
+# empty, the first role run generates an Ed25519 key pair on the Ansible
+# controller (optional passphrase; recommended) and installs only its public
+# key on the host. If you already have a key to offer, list its public key(s)
+# here instead and no key pair is generated.
+ssh_access_automation_authorized_keys: []
+# Absolute, untracked controller path for the generated private key.
+# Required only when ssh_access_automation_authorized_keys is empty.
+ssh_access_automation_private_key_path: "REPLACE_WITH_CONTROLLER_PRIVATE_KEY_PATH"
+# Set to false to require a supplied key and never generate one.
+ssh_access_automation_key_generate: true
+# Prompt once on the controller for an optional passphrase (leave blank for an
+# unencrypted key). Set to false to skip the prompt entirely.
+ssh_access_automation_key_prompt_passphrase: true
+
+# Human administrators (must already exist on the host, e.g. from the lab
+# preseed); they retain passworded sudo and no NOPASSWD grant.
+ssh_access_admin_group: "REPLACE_WITH_ADMIN_SUDO_GROUP"
+ssh_access_admin_users:
+  - name: "REPLACE_WITH_HUMAN_ADMIN_USER"
+    authorized_keys:
+      - "REPLACE_WITH_ADMIN_ED25519_PUBLIC_KEY"
+    # Optional extra local groups:
+    # groups: []
+
+# Allowed SSH login groups. If ssh_access_allow_users is also set, OpenSSH
+# requires a user to match BOTH lists.
+ssh_access_allow_groups:
+  - "REPLACE_WITH_ADMIN_SUDO_GROUP"
+  - "REPLACE_WITH_AUTOMATION_GROUP"
+# ssh_access_allow_users: []
+
+# Narrowly scoped NOPASSWD commands for the automation account only, granted
+# through explicit 'sudo -n <command>' argv with become: false (Ansible's
+# become wrapper can never match a literal sudoers specification). With
+# ssh_access_lock_admin_passwords enabled, the role asserts that this list
+# contains '/usr/sbin/usermod -L <ADMIN_USER>' for every managed admin.
+# No wildcards, ALL or NOPASSWD/PASSWD tags. Human review is mandatory.
+ssh_access_sudoers_commands:
+  - "REPLACE_WITH_USERMOD_BIN -L REPLACE_WITH_HUMAN_ADMIN_USER"

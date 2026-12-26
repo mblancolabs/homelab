@@ -26,7 +26,10 @@ jobs:
           pip install -r requirements-dev.txt
       - name: YAML lint
         run: |
-          yamllint -d "{extends: default, ignore: '.venv/'}" .
+          yamllint -d "{extends: default, ignore: ['.venv/', \
+           'inventory/lab.yml', './inventory/lab.yml', \
+           'inventory/hosts.yml', './inventory/hosts.yml', \
+           'inventory/group_vars/*.yml', './inventory/group_vars/*.yml']}" .
       - name: Ansible syntax
         run: |
           ANSIBLE_ROLES_PATH=roles \
@@ -37,5 +40,13 @@ jobs:
           ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
           ansible-playbook -i inventory/lab.yml.example \
             playbooks/lab-baseline.yml --syntax-check
+          ANSIBLE_ROLES_PATH=roles \
+          ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+          ansible-playbook -i inventory/hosts.yml.example \
+            playbooks/ssh-access.yml --syntax-check
+          ANSIBLE_ROLES_PATH=roles \
+          ANSIBLE_YAML_FILENAME_EXT='.yml,.yaml,.json,.example' \
+          ansible-playbook -i inventory/lab.yml.example \
+            playbooks/ssh-access.yml --syntax-check
       - name: Ansible lint
         run: ansible-lint playbooks roles

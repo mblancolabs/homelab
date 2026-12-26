@@ -44,7 +44,9 @@ tasksel tasksel/first multiselect __TASKSEL__
 d-i pkgsel/include string __EXTRA_PACKAGES__
 d-i pkgsel/upgrade select __UPGRADE__
 # Add the installer-created account to the sudo group after sudo is installed.
-d-i preseed/late_command string in-target usermod -aG sudo __USERNAME__
+# When AUTHORIZED_KEYS_FILE is configured, prepare-preseed.sh also appends a
+# verified Ed25519 authorized_keys injection step (opt-in; off by default).
+d-i preseed/late_command string __LATE_COMMAND__
 popularity-contest popularity-contest/participate boolean false
 
 #### Bootloader

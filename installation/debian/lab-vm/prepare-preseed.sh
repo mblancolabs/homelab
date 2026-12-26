@@ -44,6 +44,7 @@ ENV_BOOTDEV="${BOOTDEV-}"
 ENV_EXTRA_PACKAGES="${EXTRA_PACKAGES-}"
 ENV_TASKSEL="${TASKSEL-}"
 ENV_UPGRADE="${UPGRADE-}"
+ENV_AUTHORIZED_KEYS_FILE="${AUTHORIZED_KEYS_FILE-}"
 
 LOCALE="en_US.UTF-8"
 KEYMAP="us"
@@ -60,6 +61,7 @@ BOOTDEV="default"
 EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
 TASKSEL="ssh-server"
 UPGRADE="safe-upgrade"
+AUTHORIZED_KEYS_FILE=""
 
 if [[ -f "$CONF_FILE" ]]; then
   # shellcheck disable=SC1090
@@ -81,6 +83,7 @@ BOOTDEV="${ENV_BOOTDEV:-$BOOTDEV}"
 EXTRA_PACKAGES="${ENV_EXTRA_PACKAGES:-$EXTRA_PACKAGES}"
 TASKSEL="${ENV_TASKSEL:-$TASKSEL}"
 UPGRADE="${ENV_UPGRADE:-$UPGRADE}"
+AUTHORIZED_KEYS_FILE="${ENV_AUTHORIZED_KEYS_FILE:-$AUTHORIZED_KEYS_FILE}"
 
 require_value() {
   local name="$1"
@@ -111,6 +114,29 @@ require_value DISK "$DISK"
 [[ "$TASKSEL" =~ ^[A-Za-z0-9+.-]+(,[A-Za-z0-9+.-]+)*$ ]] || fail "TASKSEL must be a comma-separated task list."
 [[ "$UPGRADE" == "none" || "$UPGRADE" == "safe-upgrade" || "$UPGRADE" == "full-upgrade" ]] || fail "UPGRADE must be one of: none, safe-upgrade, full-upgrade."
 
+# Optional, off-by-default first-time Ed25519 public key injection into the
+# installer-created user (ADR-012). Keys are base64-encoded into late_command
+# to avoid quoting issues; key contents are never printed or committed.
+LATE_COMMAND="in-target usermod -aG sudo ${TARGET_USERNAME}"
+if [[ -n "$AUTHORIZED_KEYS_FILE" ]]; then
+  [[ "$AUTHORIZED_KEYS_FILE" == /* ]] || fail "AUTHORIZED_KEYS_FILE must be an absolute path."
+  [[ "$AUTHORIZED_KEYS_FILE" != REPLACE_WITH_* ]] || fail "AUTHORIZED_KEYS_FILE still contains a REPLACE_WITH_* placeholder."
+  [[ -f "$AUTHORIZED_KEYS_FILE" && -r "$AUTHORIZED_KEYS_FILE" ]] || fail "AUTHORIZED_KEYS_FILE not found or unreadable: $AUTHORIZED_KEYS_FILE"
+  require_cmd base64
+  while IFS= read -r key_line || [[ -n "$key_line" ]]; do
+    [[ -z "$key_line" || "$key_line" == \#* ]] && continue
+    [[ "$key_line" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [^[:space:]]*)?$ ]] || \
+      fail "AUTHORIZED_KEYS_FILE contains an invalid or non-Ed25519 public key line."
+    [[ "$key_line" != *"PRIVATE KEY"* && "$key_line" != *"REPLACE_WITH_"* ]] || \
+      fail "AUTHORIZED_KEYS_FILE contains private key material or a placeholder."
+  done < "$AUTHORIZED_KEYS_FILE"
+  grep -qE '^ssh-ed25519 ' "$AUTHORIZED_KEYS_FILE" || \
+    fail "AUTHORIZED_KEYS_FILE does not contain an Ed25519 public key."
+  KEYS_B64="$(base64 "$AUTHORIZED_KEYS_FILE" | tr -d '\n')"
+  LATE_COMMAND="${LATE_COMMAND}; in-target sh -c 'umask 077; HOME_DIR=\$(getent passwd ${TARGET_USERNAME} | cut -d: -f6); install -d -m 700 \"\$HOME_DIR/.ssh\"; echo ${KEYS_B64} | base64 -d > \"\$HOME_DIR/.ssh/authorized_keys\"; chown -R ${TARGET_USERNAME}:${TARGET_USERNAME} \"\$HOME_DIR/.ssh\"; chmod 600 \"\$HOME_DIR/.ssh/authorized_keys\"'"
+  unset KEYS_B64
+fi
+
 echo "Using configuration:"
 echo "  Hostname: $TARGET_HOSTNAME${DOMAIN:+.$DOMAIN}"
 echo "  Locale/Keymap: $LOCALE / $KEYMAP"
@@ -120,6 +146,7 @@ echo "  Disk: $DISK (LAB ONLY - WILL BE ERASED)"
 echo "  Packages: $EXTRA_PACKAGES"
 echo "  Tasksel: $TASKSEL"
 echo "  Upgrade: $UPGRADE"
+echo "  First-time authorized_keys: ${AUTHORIZED_KEYS_FILE:+enabled (from $AUTHORIZED_KEYS_FILE)}${AUTHORIZED_KEYS_FILE:-disabled}"
 echo ""
 
 read -r -s -p "Choose the $TARGET_USERNAME password: " PASSWORD
@@ -139,6 +166,7 @@ if [[ -z "$HASH" ]]; then
   fail "Could not generate password hash."
 fi
 
+# '#' delimiter for __LATE_COMMAND__: the injected command contains '|'.
 sed \
   -e "s|__LOCALE__|${LOCALE}|g" \
   -e "s|__KEYMAP__|${KEYMAP}|g" \
@@ -156,6 +184,7 @@ sed \
   -e "s|__TASKSEL__|${TASKSEL}|g" \
   -e "s|__UPGRADE__|${UPGRADE}|g" \
   -e "s|__USER_PASSWORD_HASH__|${HASH}|g" \
+  -e "s#__LATE_COMMAND__#${LATE_COMMAND}#g" \
   "$TEMPLATE" > "$OUTPUT"
 
 chmod 600 "$OUTPUT"

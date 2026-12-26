@@ -1,0 +1,6 @@
+---
+- name: Apply ADR-012 key-only SSH administration and scoped automation access
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: ssh_access

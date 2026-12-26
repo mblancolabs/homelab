@@ -124,6 +124,28 @@ If a workload requires a VPN:
 - Physical/out-of-band recovery access confirmed before changing SSH, firewall,
   storage or boot configuration.
 
+### Approved SSH bootstrap baseline (ADR-012)
+
+The first-time administration-access path is decided in
+[`ADR-012-ssh-bootstrap-and-administration.md`](decisions/ADR-012-ssh-bootstrap-and-administration.md):
+
+- First-time administrator keys are injected via an opt-in, generic lab
+  preseed `authorized_keys` step; temporary preseed password access is removed
+  by locking managed admin passwords and disabling SSH password
+  authentication, verified by `sshd -t`, `sshd -T` and a rejected password
+  login.
+- Per-administrator Ed25519 keys are held outside Git, with passphrases
+  recommended but optional; only public keys enter untracked inventory
+  variables.
+- Human administrators use passworded sudo; a dedicated automation user has a
+  reviewed, narrowly scoped `NOPASSWD` sudoers policy.
+- `sshd` is key-only with `AllowGroups`, no root login, and fail-closed
+  approval/recovery/management-scope attestations; no direct-WAN fallback.
+- Any SSH change requires a verified snapshot plus console/OOB recovery path
+  and separate explicit high-risk human approval. The ADR design authorizes no
+  execution; residual key-custody, network and production-recovery questions
+  remain tracked in `docs/decisions/decision-log.md`.
+
 ## 9. Backup policy
 
 For every data class define:

@@ -22,12 +22,21 @@ inventory/group_vars/lab_vms.yml
 .DS_Store
 Thumbs.db
 
+# Local editor workspace settings
+.vscode/
+
 # Generated Debian Installer preseed (contains a password hash)
 installation/debian/lab-vm/preseed.cfg
 installation/debian/lab-vm/preseed-*.cfg
 
 # User override config for the lab VM preseed generator
 installation/debian/lab-vm/preseed.conf
+
+# Private SSH administration variables and lab preseed authorized_keys input
+inventory/group_vars/ssh_access.yml
+installation/debian/lab-vm/authorized_keys
+installation/debian/lab-vm/authorized_keys.*
+!installation/debian/lab-vm/authorized_keys.example
 
 # Debian installation ISOs (downloaded/custom)
 installation/debian/lab-vm/*.iso

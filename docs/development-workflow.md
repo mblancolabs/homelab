@@ -37,6 +37,12 @@ manually, with OpenCode, Claude Code, Codex, an IDE assistant or another tool.
   validation, documentation and tests in the same change.
 - Missing required values must fail clearly; do not silently fall back to the
   author's machine, network or identity.
+- For SSH administration (ADR-012), keep `ssh_access_approval_reference`,
+  `ssh_access_management_scope_verified` and `ssh_access_recovery_verified` at
+  their unset/`false` defaults in examples and CI. Only a human who has
+  verified the isolated management path and the recovery point may set those
+  attestations in a private, untracked vars file for a specific approved
+  change.
 
 ## Local setup (WSL2 Debian/Ubuntu)
 
@@ -64,8 +70,9 @@ Podman/systemd behavior.
 
 ## Testing levels
 
-- Static: YAML lint, Ansible syntax/lint, shell lint, secret scan, Markdown
-  lint.
+- Static: YAML lint, Ansible syntax/lint (including `playbooks/ssh-access.yml`
+  against example inventories), shell lint, secret scan, Markdown lint. Static
+  validation never changes SSH access on a host.
 - Unit: pure logic and validation helpers.
 - Integration: Podman/Quadlet/systemd behavior on Debian VM.
 - Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs,
@@ -86,6 +93,11 @@ not prove physical hardware behavior.
   plaintext storage.
 - Backup command fails visibly on authentication, quota, network or storage
   errors.
+- SSH key-only change (ADR-012, `playbooks/ssh-access.yml`): only after a
+  fresh snapshot, verified console and explicit high-risk approval; key login
+  succeeds, password login is rejected, `sshd -t`/`sshd -T` pass, scoped
+  `sudo` behaves as reviewed, second apply is idempotent, and rollback is
+  demonstrated.
 - Disk-full conditions generate an alert before critical services fail.
 - storage server offline: application server services behave predictably and
   recover when the share returns.

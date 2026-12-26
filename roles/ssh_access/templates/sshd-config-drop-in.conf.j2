@@ -1,0 +1,15 @@
+# Managed by Ansible role ssh_access (ADR-012). Do not edit locally.
+# Debian's /etc/ssh/sshd_config includes /etc/ssh/sshd_config.d/*.conf near the
+# top; effective settings are verified with 'sshd -T' before any reload.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+MaxAuthTries {{ ssh_access_max_auth_tries }}
+X11Forwarding no
+AllowAgentForwarding no
+AllowGroups {{ ssh_access_allow_groups | join(' ') }}
+{% if ssh_access_allow_users | default([], true) | length > 0 %}
+AllowUsers {{ ssh_access_allow_users | join(' ') }}
+{% endif %}

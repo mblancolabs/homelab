@@ -26,3 +26,10 @@ BOOTDEV="default"
 EXTRA_PACKAGES="sudo,openssh-server,curl,ca-certificates,git,vim-tiny"
 TASKSEL="ssh-server"
 UPGRADE="safe-upgrade"
+
+# Optional (default empty = OFF): absolute path to an untracked file of
+# Ed25519 public keys injected into the installer-created user during
+# late_command (ADR-012 first-time SSH bootstrap). Copy
+# authorized_keys.example to authorized_keys and fill in real public keys;
+# keep that file outside Git.
+AUTHORIZED_KEYS_FILE=""

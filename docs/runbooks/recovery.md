@@ -7,6 +7,12 @@ back by restoring the VM snapshot/checkpoint or rebuilding the VM. That is not a
 production recovery procedure and does not satisfy the physical-host recovery
 items below.
 
+SSH note (ADR-012): key-only hardening locks managed administrator passwords,
+so console password login for those accounts is unavailable. Test SSH lockout
+rollback from the verified console on the disposable VM (T-013) before any
+production change; production SSH recovery requires separate explicit approval
+and an independently verified out-of-band path.
+
 Required procedures:
 
 - [ ] Physical console access and rescue boot

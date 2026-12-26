@@ -1,0 +1,218 @@
+---
+# Common preflight for both phases, then dispatch on the connection user.
+# Phase 1 (human admin with passworded sudo) applies the full policy with
+# become: true. Phase 2 (automation user) runs only the admin password lock
+# path via explicit scoped sudo commands, because Ansible's become wrapper
+# (sudo ... /bin/sh -c '... AnsiballZ_*.py') cannot match a literal,
+# wildcard-free sudoers command specification (ADR-012).
+- name: Assert Debian family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'Debian'
+    fail_msg: >-
+      ssh_access supports Debian-family hosts only; detected
+      '{{ ansible_os_family | default('unknown', true) }}'.
+
+- name: Assert ADR-012 high-risk approval and fail-closed gates
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ssh_access_approval_reference | default('', true) | string | trim |
+        length) > 0
+      - >-
+        'REPLACE_WITH_' not in
+        (ssh_access_approval_reference | default('', true) | string)
+      - ssh_access_management_scope_verified | default(false, true) | bool
+      - ssh_access_recovery_verified | default(false, true) | bool
+    fail_msg: >-
+      ADR-012 high-risk gate not satisfied. Set ssh_access_approval_reference
+      to the approved change identifier and attest
+      ssh_access_management_scope_verified and ssh_access_recovery_verified
+      only after human verification of management-only reachability and
+      snapshot plus console recovery.
+
+- name: Assert required deployment-specific variables are provided
+  ansible.builtin.assert:
+    that:
+      - ssh_access_automation_user | default('', true) is string
+      - >-
+        ssh_access_automation_user | default('', true) is
+        match('^[a-z_][a-z0-9_-]*$')
+      - >-
+        'REPLACE_WITH_' not in
+        (ssh_access_automation_user | default('', true) | string)
+      - ssh_access_automation_authorized_keys | default([], true) is sequence
+      - >-
+        (ssh_access_automation_authorized_keys | default([], true) | length) > 0
+        or (ssh_access_automation_key_generate | default(true) | bool)
+      - ssh_access_sudoers_commands | default([], true) is sequence
+      - ssh_access_sudoers_commands | default([], true) | length > 0
+      - ssh_access_allow_groups | default([], true) is sequence
+      - ssh_access_allow_groups | default([], true) | length > 0
+      - ssh_access_admin_users | default([], true) is sequence
+      - ssh_access_admin_users | default([], true) | length > 0
+      - (ssh_access_max_auth_tries | default(0, true) | int) >= 1
+      - (ssh_access_max_auth_tries | default(0, true) | int) <= 6
+    fail_msg: >-
+      ssh_access requires private vars for ssh_access_automation_user,
+      ssh_access_automation_authorized_keys, ssh_access_sudoers_commands,
+      ssh_access_allow_groups and ssh_access_admin_users, with no
+      REPLACE_WITH_* placeholders. See
+      inventory/group_vars/ssh_access.yml.example.
+
+- name: Assert scalar names and paths are valid
+  ansible.builtin.assert:
+    that:
+      - >-
+        ssh_access_admin_group | default('', true) is
+        match('^[a-z_][a-z0-9_-]*$')
+      - >-
+        ssh_access_automation_group | default('', true) is
+        match('^[a-z_][a-z0-9_-]*$')
+      - ssh_access_package | default('', true) is match('^[a-z0-9+.-]+$')
+      - ssh_access_service_name | default('', true) is match('^[a-z0-9@.-]+$')
+      - >-
+        ssh_access_sshd_bin | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - >-
+        ssh_access_visudo_bin | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - >-
+        ssh_access_ssh_keygen_bin | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - >-
+        ssh_access_usermod_bin | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - >-
+        ssh_access_sudo_bin | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - >-
+        ssh_access_sshd_config_dir | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - not ssh_access_sshd_config_dir.endswith('/')
+      - >-
+        '..' not in ssh_access_sshd_config_dir.split('/')
+      - >-
+        ssh_access_sshd_config_drop_in_filename | default('', true) is
+        match('^[A-Za-z0-9._-]+$')
+      - >-
+        ssh_access_sudoers_dir | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+      - not ssh_access_sudoers_dir.endswith('/')
+      - >-
+        '..' not in ssh_access_sudoers_dir.split('/')
+      - >-
+        ssh_access_sudoers_filename | default('', true) is
+        match('^[A-Za-z0-9._-]+$')
+      - >-
+        ssh_access_automation_user_shell | default('', true) is
+        match('^/[A-Za-z0-9._/-]+$')
+    fail_msg: >-
+      Invalid ssh_access group, package, service, shell or path variable.
+      Paths must be absolute without '..'; file names must not contain
+      separators or whitespace.
+
+- name: Assert AllowGroups, AllowUsers and extra groups are valid names
+  ansible.builtin.assert:
+    that:
+      - >-
+        ssh_access_allow_groups | select('string') | list | length ==
+        ssh_access_allow_groups | length
+      - >-
+        ssh_access_allow_groups | select('match', '^[a-z_][a-z0-9_-]*$') |
+        list | length == ssh_access_allow_groups | length
+      - >-
+        'REPLACE_WITH_' not in (ssh_access_allow_groups | join(' '))
+      - ssh_access_allow_users | default([], true) is sequence
+      - >-
+        ssh_access_allow_users | default([], true) | select('string') |
+        list | length == ssh_access_allow_users | default([], true) | length
+      - >-
+        ssh_access_allow_users | default([], true) |
+        select('match', '^[a-z_][a-z0-9_-]*$') | list | length ==
+        ssh_access_allow_users | default([], true) | length
+      - ssh_access_automation_extra_groups | default([], true) is sequence
+      - >-
+        ssh_access_automation_extra_groups | default([], true) |
+        select('match', '^[a-z_][a-z0-9_-]*$') | list | length ==
+        ssh_access_automation_extra_groups | default([], true) | length
+    fail_msg: >-
+      ssh_access_allow_groups, ssh_access_allow_users and
+      ssh_access_automation_extra_groups must be lists of valid Linux names
+      with no REPLACE_WITH_* placeholders.
+
+- name: Assert each managed admin user definition is valid
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.get('name', '') | default('', true) is string
+      - item.get('name', '') | default('', true) is match('^[a-z_][a-z0-9_-]*$')
+      - "'REPLACE_WITH_' not in (item.get('name', '') | default('', true))"
+      - item.get('authorized_keys', []) | default([], true) is sequence
+      - (item.get('authorized_keys', []) | default([], true) | length) > 0
+      - item.get('groups', []) | default([], true) is sequence
+      - >-
+        item.get('groups', []) | default([], true) | select('string') |
+        list | length == item.get('groups', []) | default([], true) | length
+      - >-
+        item.get('groups', []) | default([], true) |
+        select('match', '^[a-z_][a-z0-9_-]*$') | list | length ==
+        item.get('groups', []) | default([], true) | length
+    fail_msg: >-
+      Every entry in ssh_access_admin_users must be a mapping with a valid
+      'name', a non-empty 'authorized_keys' list and an optional 'groups'
+      list of valid Linux group names.
+  loop: "{{ ssh_access_admin_users | default([], true) }}"
+  loop_control:
+    label: >-
+      {{ item.get('name', '<invalid>')
+         if item is mapping else '<invalid>' }}
+
+- name: Assert scoped sudoers commands are absolute and non-wildcard
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - "'REPLACE_WITH_' not in item"
+      - "'ALL' not in item"
+      - "'NOPASSWD' not in item"
+      - "'PASSWD' not in item"
+      - "'*' not in item"
+      - "'?' not in item"
+      - "'!' not in item"
+      - item is match('^/[A-Za-z0-9._/+:-]+( [A-Za-z0-9._/+:=@,-]+)*$')
+    fail_msg: >-
+      Each ssh_access_sudoers_commands entry must be a literal absolute
+      command with arguments; no wildcards, ALL, NOPASSWD/PASSWD tags or
+      REPLACE_WITH_* placeholders. Scope must be human-reviewed.
+  loop: "{{ ssh_access_sudoers_commands | default([], true) }}"
+  loop_control:
+    label: "<redacted sudoers command>"
+
+- name: Assert sudoers scope can lock every managed admin password
+  ansible.builtin.assert:
+    that:
+      - >-
+        ssh_access_sudoers_commands | select('search',
+        '^' ~ (ssh_access_usermod_bin | regex_escape) ~ ' -L ' ~ item ~ '$')
+        | list | length > 0
+    fail_msg: >-
+      With ssh_access_lock_admin_passwords enabled, ssh_access_sudoers_commands
+      must contain the literal '{{ ssh_access_usermod_bin }} -L {{ item }}'
+      for every managed admin so the phase-2 automation user can lock its
+      password through the reviewed scoped sudo rule.
+  when: ssh_access_lock_admin_passwords | bool
+  loop: "{{ ssh_access_admin_users | map(attribute='name') | list }}"
+
+- name: Record effective SSH connection user for phase gating
+  ansible.builtin.set_fact:
+    ssh_access_connection_user: >-
+      {{ (ansible_user | default('', true)) or
+         (remote_user | default('', true)) }}
+
+- name: Apply full key-only SSH policy (phase 1, human admin connection)
+  ansible.builtin.import_tasks: apply.yml
+  when: ssh_access_connection_user != ssh_access_automation_user
+
+- name: Lock admin passwords via the scoped sudo rule (phase 2, automation)
+  ansible.builtin.import_tasks: lock.yml
+  when: ssh_access_connection_user == ssh_access_automation_user

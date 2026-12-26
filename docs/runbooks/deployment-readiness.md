@@ -6,7 +6,9 @@ A physical deployment is not ready until all applicable items are satisfied.
 - [ ] Debian install plan reviewed.
 - [ ] LUKS design, key custody and recovery tested.
 - [ ] Physical/out-of-band recovery access confirmed.
-- [ ] SSH and firewall rollback plan tested.
+- [ ] SSH and firewall rollback plan tested (ADR-012 lab test T-013 passed;
+      separate production SSH approval gate in
+      `docs/change-plans/ssh-production-approval-gate.md` closed).
 - [ ] Network/VLAN values verified from the actual gateway.
 - [ ] NFS export and mount permissions tested.
 - [ ] Missing NFS share failure behavior tested.
