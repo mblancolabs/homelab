@@ -1,28 +1,36 @@
 # Pull request
 
-## Purpose
+## Summary
 
-What problem does this change solve?
+<!-- Describe the problem. Link related issues, e.g. "Closes #123". -->
 
-## Scope
+## Scope and impact
 
-Which hosts, services, documents or roles are affected?
+- Affected areas (docs, installation, Ansible, Quadlet, tests):
+- Hosts/services or deployment assumptions affected:
+- Is this generic or environment-specific?
 
-## Decisions and assumptions
+## Design and safety
 
-List verified facts, assumptions and unresolved questions.
+- [ ] No secrets or private infrastructure details are included.
+- [ ] No deployment-specific values are hardcoded.
+- [ ] No destructive operation or unsafe default is introduced.
+- [ ] No live-host access, deployment workflow or production credentials
+      are added.
+- [ ] Failure modes, rollback and recovery implications are documented.
+- [ ] Relevant specifications, decision records and runbooks are updated.
 
-## Safety review
+## Validation evidence
 
-- [ ] No secrets or private infrastructure details added.
-- [ ] No destructive operation or unsafe default introduced.
-- [ ] No production deployment or live-host access is included.
-- [ ] Rollback/recovery implications are documented.
+| Level | Result / evidence |
+| --- | --- |
+| Static checks / unit tests | |
+| Disposable VM / integration test | |
+| Physical hardware test (only if applicable) | |
 
-## Validation
+- [ ] I have distinguished checks that passed from checks not performed.
+- [ ] I have included exact commands and sanitized output where useful.
 
-- [ ] Static checks
-- [ ] Debian VM integration tests (if applicable)
-- [ ] Physical acceptance evidence (if applicable)
+## Reviewer notes
 
-Paste exact commands and results. State what has not been tested.
+<!-- Open questions, trade-offs, or follow-up work. -->

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title desc">
+  <title id="title">Homelab mark</title>
+  <desc id="desc">A geometric house outline enclosing three connected infrastructure nodes.</desc>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#55C7D9"/>
+      <stop offset="1" stop-color="#4776D0"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="224" height="224" rx="48" fill="#101B2B"/>
+  <path d="M43 111 120 48l77 63v77H43z" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 188v-43h76v43" fill="none" stroke="#E8F2FA" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="120" cy="111" r="11" fill="#55C7D9"/>
+  <circle cx="82" cy="133" r="8" fill="#E8F2FA"/>
+  <circle cx="158" cy="133" r="8" fill="#E8F2FA"/>
+  <path d="M120 122v16M90 133h20m20 0h20" stroke="#E8F2FA" stroke-width="5" stroke-linecap="round"/>
+</svg>
