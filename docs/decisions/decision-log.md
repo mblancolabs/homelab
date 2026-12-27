@@ -17,6 +17,7 @@ decisions.
 | ADR-010 | Monitoring | Proposed (discovery blocked) |
 | ADR-011 | Lab baseline scope | Accepted for lab only |
 | ADR-012 | SSH bootstrap and admin | Accepted; revised policy retest pending |
+| ADR-013 | Debian baseline and OS support | Design accepted; code pending |
 
 Status notes and next actions:
 
@@ -54,6 +55,11 @@ Status notes and next actions:
   2026-12-26 run is historical evidence for the superseded lock policy only;
   revised T-013, production recovery and each execution require separate
   high-risk approval.
+- ADR-013: See `ADR-013-debian-baseline-and-os-support.md`. `debian_base` is
+  the first OS-specific baseline, initially for Debian 13 disposable lab VMs.
+  Ubuntu and Arch require separate implementations, update policies and VM
+  evidence. A generic dispatcher is deferred until a second backend exists;
+  support does not automatically extend to the installer or other roles.
 
 ## ADR template
 

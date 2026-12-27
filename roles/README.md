@@ -13,9 +13,10 @@ Implemented:
 
 Proposed future roles (not implemented yet):
 
-- `debian_base` — minimal packages, time sync, baseline configuration.
-- `debian_hardening` — AppArmor, nftables, unattended upgrades and audit
-  tooling (SSH is handled by `ssh_access`).
+- `debian_base` — Debian 13 lab baseline with minimal packages, time sync,
+  bounded persistent journald and unattended security upgrades (ADR-013).
+- `debian_hardening` — AppArmor, nftables and audit tooling (SSH is handled by
+  `ssh_access`; unattended upgrades belong to `debian_base`).
 - `podman_host` — production Podman installation and service account/storage
   decisions.
 - `quadlet_services` — reviewed Quadlet unit deployment.
@@ -32,3 +33,17 @@ when a required value is missing.
 
 Each role needs defaults, validation, handlers, tests, documentation and a
 rollback story before it is enabled.
+
+## Operating-system support
+
+ADR-013 defines `debian_base` as the first OS-specific baseline, not a generic
+Linux role. Ubuntu requires explicit support and VM validation even though
+Ansible classifies it in the Debian OS family. Arch requires a separate
+rolling-release update policy rather than Debian's unattended security-upgrade
+behavior. A generic dispatcher may be introduced after a second backend exists;
+it must use gathered OS facts and fail clearly on unsupported systems.
+
+This boundary does not make the Debian-only lab installer, `podman_base` or
+`ssh_access` portable. Each layer needs its own reviewed implementation and
+validation before supporting another OS. See
+[`ADR-013`](../docs/decisions/ADR-013-debian-baseline-and-os-support.md).

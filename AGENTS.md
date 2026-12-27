@@ -30,8 +30,11 @@ Before proposing or changing infrastructure code, read:
 - Never include real secrets, private keys, LUKS recovery material, personal
   addresses, public IPs or private network details in commits, prompts, logs or
   examples.
-- Use Debian + Podman + Quadlet/systemd as the target. Do not assume Docker
-  Compose behavior is identical under Podman.
+- Use Debian + Podman + Quadlet/systemd as the current reference target. Do not
+  assume Docker Compose behavior is identical under Podman. Keep OS support
+  explicit per ADR-013: never infer Ubuntu support from Debian-family facts,
+  reuse Debian update semantics on Arch, or add generic dispatch before a
+  second backend exists. Unsupported OSs/releases must fail before changes.
 - Treat VPN-required workloads as fail-closed. No direct-WAN fallback.
 - Never configure wildcard NFS exports. Require least privilege, `root_squash`
   where appropriate, and read-only access for media consumers where feasible.
