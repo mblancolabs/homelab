@@ -1,8 +1,8 @@
 ---
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability or exposed secret
+  - name: Security policy and reporting guidance
     url: https://github.com/mblancolabs/homelab/security
     about: >-
-      Do not disclose exploitable vulnerabilities or secrets in public issues.
-      See SECURITY.md for private reporting guidance.
+      Private vulnerability reporting is disabled. Read SECURITY.md for
+      reporting guidance; do not post sensitive details publicly.
