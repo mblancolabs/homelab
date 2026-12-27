@@ -2,10 +2,10 @@
 - name: Assert Debian family
   ansible.builtin.assert:
     that:
-      - ansible_os_family == 'Debian'
+      - ansible_facts['os_family'] | default('unknown', true) == 'Debian'
     fail_msg: >-
       podman_base supports Debian-family hosts only; detected
-      '{{ ansible_os_family | default('unknown', true) }}'.
+      '{{ ansible_facts['os_family'] | default('unknown', true) }}'.
 
 - name: Assert package list is valid
   ansible.builtin.assert:
