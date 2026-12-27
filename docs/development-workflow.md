@@ -57,6 +57,23 @@ python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
 ```
 
+Install `actionlint` from a pinned release and verify the documented SHA256
+checksum before trusting the binary:
+
+```bash
+actionlint_version=1.7.12
+actionlint_sha256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+curl -fsSLo /tmp/actionlint.tgz \
+  "https://github.com/rhysd/actionlint/releases/download/v${actionlint_version}/actionlint_${actionlint_version}_linux_amd64.tar.gz"
+echo "${actionlint_sha256}  /tmp/actionlint.tgz" | sha256sum --check --strict -
+tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+sudo install -m 0755 /tmp/actionlint /usr/local/bin/actionlint
+```
+
+The pinned version and checksum must be updated together with the copy in
+`.github/workflows/validate.yml`; treat tool version bumps as deliberate,
+reviewed changes under the dependency-update policy.
+
 Run:
 
 ```bash
@@ -65,17 +82,47 @@ make check
 ```
 
 `make check` is strict: missing tools fail rather than turning into a passing
-skip. Install `markdownlint-cli2` 0.25.0 and `gitleaks` using their documented
-installation methods before running the complete target. CI installs the same
-Markdown version and uses a commit-pinned gitleaks action for full-history
-scanning. `podman` is useful for local investigation, but the Debian VM remains
-the authoritative place to validate target Podman/systemd behavior.
+skip. Install `markdownlint-cli2` 0.25.0, `actionlint` (pinned release as
+above) and `gitleaks` using their documented installation methods before
+running the complete target. CI installs the same Markdown and actionlint
+versions, so locally and in CI the same checks run from one shared definition
+(the `static-checks` Make target).
+
+Secret-scanning scopes differ intentionally between environments:
+
+- Local `make secret-scan` always scans the full Git history.
+- CI runs on pull requests and pushes scan only the new commits for fast
+  feedback on recent changes.
+- CI scheduled (weekly) and manually dispatched runs scan the full Git
+  history.
+
+`podman` is useful for local investigation, but the Debian VM remains the
+authoritative place to validate target Podman/systemd behavior.
+
+## Hosted CI safety constraints
+
+The static CI workflow (`.github/workflows/validate.yml`) runs only on
+GitHub-hosted runners and requires **no additional or deployment secrets**.
+It may use only the automatic, read-scoped `GITHUB_TOKEN` where required.
+Explicitly, CI must not have:
+
+- Self-hosted runners or deployment jobs or deployment environments.
+- SSH configuration, cloud credentials, OIDC permission or private
+  infrastructure access.
+- `pull_request_target` triggers; only `pull_request` is used.
+
+Privileged package installation is limited to the disposable GitHub-hosted
+runner and does not authorize any change to a real host. These constraints
+are safety boundaries: changing any of them requires a separately reviewed
+decision.
 
 ## Testing levels
 
-- Static: YAML lint, Ansible syntax/lint (including `playbooks/ssh-access.yml`
-  against example inventories), shell lint, secret scan, Markdown lint. Static
-  validation never changes SSH access on a host.
+- Static: YAML lint, workflow lint (actionlint, including shellcheck linting
+  of workflow `run:` blocks where shellcheck is available), Ansible
+  syntax/lint (including `playbooks/ssh-access.yml` against example
+  inventories), shell lint, secret scan, Markdown lint. Static validation
+  never changes SSH access on a host.
 - Unit: pure logic and validation helpers.
 - Integration: Podman/Quadlet/systemd behavior on Debian VM.
 - Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs,

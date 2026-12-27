@@ -6,19 +6,32 @@ name: Validate
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Weekly full-history secret scan. PR and push runs intentionally scan
+    # only new commits for fast feedback; scheduled and manual runs scan the
+    # complete history (see docs/development-workflow.md).
+    - cron: "24 4 * * 1"
 
 permissions:
   contents: read
 
+# Cancel superseded pull request runs. Runs on main are never cancelled so
+# default-branch evidence is preserved.
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   static:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         # v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Python
         # v7.1.0
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -28,20 +41,28 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: Install validation tools
         run: |
-          python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends shellcheck
           npm install --global markdownlint-cli2@0.25.0
-      - name: Static and unit checks
+      - name: Install actionlint
+        # v1.7.12, pinned release. The checksum is the documented SHA256 from
+        # actionlint_1.7.12_checksums.txt; update it with the version comment.
         run: |
-          make yaml
-          make ansible-syntax
-          make ansible-lint
-          make bash-syntax
-          make shellcheck
-          make markdown
-          make unit
+          set -euo pipefail
+          version="1.7.12"
+          sha="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          base="https://github.com/rhysd/actionlint/releases/download"
+          tmp="$RUNNER_TEMP"
+          curl -fsSLo "$tmp/actionlint.tgz" \
+            "${base}/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          echo "${sha}  $tmp/actionlint.tgz" | sha256sum --check --strict -
+          tar -xzf "$tmp/actionlint.tgz" -C "$tmp" actionlint
+          sudo install -m 0755 "$tmp/actionlint" /usr/local/bin/actionlint
+      - name: Shared static and unit checks
+        # Same check set as local `make check` (without secret-scan, which is
+        # the intentionally different gitleaks step below).
+        run: make static-checks
       - name: Scan Git history for secrets
         # v3.0.0
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
