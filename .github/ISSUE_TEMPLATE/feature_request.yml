@@ -1,3 +1,4 @@
+---
 name: Feature proposal
 description: Propose a focused, reusable improvement
 title: "[Feature]: "
@@ -7,36 +8,46 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search existing issues and the [decision log](../../docs/decisions/decision-log.md) first.
-        Keep deployment-specific values, secrets and private topology out of this proposal.
+        Search existing issues and the
+        [decision log](../../docs/decisions/decision-log.md) first.
+
+        Keep deployment-specific values, secrets and private topology out of
+        this proposal.
   - type: textarea
     id: problem
     attributes:
       label: Problem and motivation
-      description: What reusable problem or user need should this address?
+      description: >-
+        What reusable problem or user need should this address?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Proposed behavior
-      description: Describe the desired outcome and how a contributor might implement it.
+      description: >-
+        Describe the desired outcome and how a contributor might implement it.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives and open decisions
-      description: List alternatives, assumptions, constraints and unresolved questions.
+      description: >-
+        List alternatives, assumptions, constraints and unresolved questions.
   - type: textarea
     id: safety
     attributes:
       label: Security, failure modes and recovery
-      description: Consider privilege, secret handling, network exposure, data integrity, rollback and recovery.
+      description: >-
+        Consider privilege, secret handling, network exposure, data integrity,
+        rollback and recovery.
     validations:
       required: true
   - type: textarea
     id: validation
     attributes:
       label: Validation expectations
-      description: What static checks, disposable-VM tests or physical acceptance tests would be needed?
+      description: >-
+        What static checks, disposable-VM tests or physical acceptance tests
+        would be needed?
