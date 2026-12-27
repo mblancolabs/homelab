@@ -58,5 +58,6 @@ Environments and conditions:
   remains superseded evidence in the change plan.
 - T-014 and current static checks: record exact commands/results in the change
   completion report; static and unit success is not VM integration evidence.
-- T-015 (debian_base VM apply, idempotence and rollback): pending; requires
-  explicit human approval for the specific lab apply (issue #3).
+- T-015 (debian_base VM apply, idempotence and rollback): completed on
+  2026-12-27 with explicit approval per the change plan. Evidence:
+  [`integration/debian-base-results.md`](integration/debian-base-results.md).

@@ -13,8 +13,8 @@ Implemented:
 - `debian_base` — Debian 13 lab baseline: required timezone, time
   synchronization, persistent size-bounded journald, explicit package policy
   and unattended security upgrades with no automatic reboot (ADR-013).
-  Static and unit checks only; VM apply and idempotence (T-015) are pending;
-  see [`debian_base/README.md`](debian_base/README.md).
+  Static, unit and disposable-VM integration validation (T-015); see
+  [`debian_base/README.md`](debian_base/README.md).
 
 Proposed future roles (not implemented yet):
 

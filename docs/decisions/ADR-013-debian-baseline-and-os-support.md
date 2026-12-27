@@ -1,6 +1,6 @@
 # ADR-013: Debian host baseline and OS-specific implementations
 
-- Status: Accepted; implemented, Debian 13 lab validation pending
+- Status: Accepted; implemented and lab validated on Debian 13
 - Date: 2026-12-27
 - Owners: Project maintainers
 
