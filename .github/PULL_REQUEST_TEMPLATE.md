@@ -2,7 +2,7 @@
 
 ## Summary
 
-<!-- What problem does this change solve? Link related issues with "Closes #123" when applicable. -->
+<!-- What problem does this change solve? Link related issues with "Closes #123". -->
 
 ## Scope and impact
 
@@ -15,7 +15,8 @@
 - [ ] No secrets or private infrastructure details are included.
 - [ ] No deployment-specific values are hardcoded.
 - [ ] No destructive operation or unsafe default is introduced.
-- [ ] No live-host access, deployment workflow or production credentials are added.
+- [ ] No live-host access, deployment workflow or production credentials
+      are added.
 - [ ] Failure modes, rollback and recovery implications are documented.
 - [ ] Relevant specifications, decision records and runbooks are updated.
 
