@@ -89,11 +89,12 @@
     - ssh_access_generate_automation_key | bool
     - not ssh_access_controller_key_stat.stat.exists
 
-- name: Assert an existing controller key parent is a directory
+- name: Assert the controller private key parent is absent or a directory
   ansible.builtin.assert:
     that:
-      - not ssh_access_controller_key_dir_stat.stat.exists
-      - ssh_access_controller_key_dir_stat.stat.isdir
+      - >-
+        not ssh_access_controller_key_dir_stat.stat.exists or
+        ssh_access_controller_key_dir_stat.stat.isdir
     fail_msg: >-
       The automation private key parent exists but is not a directory.
   when:
