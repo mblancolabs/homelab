@@ -1,3 +1,4 @@
+---
 name: Bug report
 description: Report a reproducible defect using sanitized details
 title: "[Bug]: "
@@ -7,21 +8,28 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before submitting, search existing issues and remove secrets and private infrastructure details.
-        **Do not report exploitable vulnerabilities or exposed secrets here.** Follow [SECURITY.md](../../SECURITY.md) instead.
+        Before submitting, search existing issues and remove secrets and
+        private infrastructure details.
+
+        **Do not report exploitable vulnerabilities or exposed secrets here.**
+        Follow [SECURITY.md](../../SECURITY.md) instead.
   - type: textarea
     id: summary
     attributes:
       label: Problem
-      description: What happened, what did you expect, and why is this a defect?
-      placeholder: Describe the observed behavior without private host or network identifiers.
+      description: >-
+        What happened, what did you expect, and why is this a defect?
+      placeholder: >-
+        Describe the observed behavior without private host or network
+        identifiers.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
       label: Reproduction steps
-      description: Provide minimal, sanitized commands, inputs and observed output.
+      description: >-
+        Provide minimal, sanitized commands, inputs and observed output.
     validations:
       required: true
   - type: input
@@ -36,16 +44,22 @@ body:
     id: environment
     attributes:
       label: Validation environment
-      description: OS/version, relevant tool versions, and whether this was static analysis, a disposable VM or physical hardware. Do not include hostnames, IPs, serials or personal details.
+      description: >-
+        OS/version, relevant tool versions, and whether this was static
+        analysis, a disposable VM or physical hardware. Do not include
+        hostnames, IPs, serials or personal details.
     validations:
       required: true
   - type: textarea
     id: validation
     attributes:
       label: Checks already performed
-      description: Exact commands and sanitized results; state what has not been tested.
+      description: >-
+        Exact commands and sanitized results; state what has not been tested.
   - type: textarea
     id: safety
     attributes:
       label: Safety and recovery impact
-      description: Could this affect access, storage, network exposure, data integrity or recovery? Include safe rollback notes.
+      description: >-
+        Could this affect access, storage, network exposure, data integrity
+        or recovery? Include safe rollback notes.
