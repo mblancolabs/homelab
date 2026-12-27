@@ -1,11 +1,18 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help check yaml ansible-syntax ansible-lint bash-syntax shellcheck markdown unit secret-scan
+# Canonical list of shared static checks used by both local `make check` and
+# CI (`.github/workflows/validate.yml` runs the same `static-checks` target).
+# `secret-scan` is intentionally not part of this list: its scope differs
+# between local runs (full history) and CI PR/push runs (changed commits).
+STATIC_CHECKS := yaml ansible-syntax ansible-lint bash-syntax shellcheck markdown unit actionlint
+
+.PHONY: help check static-checks $(STATIC_CHECKS) secret-scan
 
 help:
 	@echo "Targets (missing required tools are errors):"
-	@echo "  make check           Run all static checks and unit tests"
+	@echo "  make check           Run all static checks, unit tests and secret scan"
+	@echo "  make static-checks   Run the shared static checks without secret scan"
 	@echo "  make yaml            Validate YAML files"
 	@echo "  make ansible-syntax  Validate playbook syntax"
 	@echo "  make ansible-lint    Lint Ansible without network access"
@@ -13,9 +20,12 @@ help:
 	@echo "  make shellcheck      Lint all shell scripts"
 	@echo "  make markdown        Lint Markdown"
 	@echo "  make unit            Run local shell unit tests"
+	@echo "  make actionlint      Lint GitHub Actions workflows"
 	@echo "  make secret-scan     Scan full Git history with gitleaks"
 
-check: yaml ansible-syntax ansible-lint bash-syntax shellcheck markdown unit secret-scan
+static-checks: $(STATIC_CHECKS)
+
+check: static-checks secret-scan
 
 yaml:
 	@command -v yamllint >/dev/null || { echo "ERROR: yamllint is required"; exit 1; }
@@ -53,6 +63,10 @@ markdown:
 
 unit:
 	tests/unit/run.sh
+
+actionlint:
+	@command -v actionlint >/dev/null || { echo "ERROR: actionlint is required"; exit 1; }
+	actionlint
 
 secret-scan:
 	@command -v gitleaks >/dev/null || { echo "ERROR: gitleaks is required"; exit 1; }

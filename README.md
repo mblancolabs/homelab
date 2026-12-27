@@ -58,7 +58,8 @@ and reasons in the decision log before changing them.
 - `quadlet/` — design guidance only; no service-unit examples are currently
   included.
 - `tests/` — test plan, unit tests and lab integration evidence.
-- `.github/workflows/` — static CI only; no deployment workflow.
+- `.github/workflows/` — static CI only (GitHub-hosted runners, no additional
+  secrets); no deployment workflow.
 - `AGENTS.md` — optional entry point for coding assistants. Canonical project
   rules remain in `docs/`.
 
@@ -95,9 +96,9 @@ Keep these evidence categories distinct:
   validation only. They still require a fresh disposable UEFI VM ISO
   build-and-install test. Static checks do not prove that the generated
   installer boots or installs successfully.
-- **SSH policy:** the revised key-only SSH policy requires a fresh disposable
-  VM test under ADR-012 and T-013. The earlier lock-policy run is superseded
-  evidence.
+- **SSH policy:** the revised key-only SSH policy has completed a fresh
+  disposable VM test under ADR-012 and T-013. The earlier lock-policy run is
+  superseded evidence.
 - **Physical acceptance:** no physical-host acceptance is claimed. Hardware
   discovery, production storage/encryption, network design and recovery
   procedures remain to be completed before physical deployment.
