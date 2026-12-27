@@ -1,108 +1,126 @@
-# Homelab
+<p align="center">
+  <img src="assets/homelab-mark.svg" alt="Homelab" width="180">
+</p>
 
-A reusable, open-source starter template for designing, building, securing and
-operating home-server infrastructure.
+<h1 align="center">Homelab</h1>
 
-It is intended to be forked and adapted to different hardware, operating
-systems, network layouts and service choices. The repository separates reusable
-automation and guidance from each operator's private deployment configuration.
+<p align="center">
+  <strong>Build deliberately. Operate securely. Recover confidently.</strong><br>
+  A reusable, lab-first starter template for designing, building, securing and operating home-server infrastructure.
+</p>
 
-**Status:** experimental starter template, not a ready-to-run installer.
-`site.yml` and the physical-host placeholders fail deliberately; standalone
-lab playbooks can change hosts and require their documented approvals. Lab
-evidence exists for an earlier Debian 13 QEMU/KVM UEFI installer revision and
-rootless Podman + Quadlet viability. The checksum/MBR installer changes and
-revised key-only SSH policy both need fresh disposable-VM validation. Hardware
-discovery, design decisions and recovery procedures must be completed before
-configuring physical hosts.
+<p align="center">
+  <img alt="Debian" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
+  <img alt="Ansible" src="https://img.shields.io/badge/Ansible-automation-EE0000?logo=ansible&logoColor=white">
+  <img alt="Podman" src="https://img.shields.io/badge/Podman-containers-892CA0?logo=podman&logoColor=white">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Project status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
+</p>
 
-## What this project provides
+> [!WARNING]
+> **Experimental starter template — not a ready-to-run installer.**
+>
+> Physical-host deployment is intentionally incomplete. Lab evidence applies only to the revisions and environments documented in this repository. Installer changes and the revised key-only SSH policy require fresh disposable-VM validation. Complete hardware discovery, design decisions and recovery planning before configuring physical hosts.
 
-- A documented, repeatable infrastructure workflow.
-- Ansible as an optional configuration-management approach.
-- Podman + systemd/Quadlet as the reference container-host pattern (adaptable
-  through documented decisions).
-- Security, networking, storage, backup and recovery guidance.
-- Static validation and a testing strategy.
-- Tool-neutral instructions for human contributors and coding assistants.
+## What is Homelab?
 
-## Adapt it to your environment
+Homelab is an open-source foundation to help you design and operate your own home-server infrastructure. It is intended to be forked and adapted to different hardware, operating systems, network layouts and service choices.
 
-Start by defining your own server roles. A simple deployment might have one
-all-in-one server; a larger one might separate application, storage, backup and
-network services. Do not assume any example topology matches your equipment.
+The repository separates reusable automation and guidance from each operator's private deployment configuration. It is deliberately honest about what is implemented, what has only been lab-tested and what remains a placeholder.
 
-Record your own verified hardware, operating systems, disks, network interfaces,
-IP plan and service requirements in a **private deployment inventory**. Keep
-real values, secrets and recovery material out of Git.
+### Principles
 
-## Design principles
+- **Discover before changing:** never guess disk names, IP addresses, VLAN IDs or gateway capabilities.
+- **Security by design:** least privilege, explicit network boundaries and documented recovery.
+- **Keep private data private:** real inventories, secrets and recovery material stay out of Git.
+- **Fail closed:** VPN-dependent workloads must not silently fall back to direct WAN access.
+- **Protect data:** mount failures must be explicit; backups are additive by default; restores must be tested.
+- **Validate safely:** use disposable labs before physical systems and require human approval for risky operations.
 
-- Discover hardware and network facts; never guess device names, IPs, VLAN IDs
-  or gateway capabilities.
-- Keep reusable code separate from private host inventories and secrets.
-- Prefer least privilege, explicit network boundaries and documented recovery.
-- Treat VPN-dependent workloads as fail-closed; never allow accidental
-  direct-WAN fallback.
-- Make storage mount failures explicit; never silently write into an empty local
-  mountpoint.
-- Backups should be additive by default; do not enable remote deletion without a
-  separately reviewed retention design.
-- Test changes in a disposable lab before applying them to physical systems.
-- Require human review and explicit approval for production-impacting or
-  destructive operations.
+## Reference architecture
+
+The following illustrates the intended workflow, not a fully automated deployment pipeline.
+
+```mermaid
+flowchart TD
+    OP[Operator] --> INV[Private deployment inventory]
+    DOC[Specifications and runbooks] --> OP
+    INV --> ANS[Ansible automation]
+    TEST[Static checks and lab validation] --> ANS
+    ANS --> HOST[Debian server]
+    HOST --> POD[Podman]
+    POD --> Q[systemd / Quadlet]
+    Q --> SVC[Self-hosted services]
+```
+
+## Technology
+
+| Layer | Reference approach |
+| --- | --- |
+| Operating system | Debian stable; current lab installer targets Debian 13 |
+| Configuration management | Ansible |
+| Containers | Rootless Podman |
+| Container lifecycle | systemd + Quadlet |
+| Host security | SSH hardening, least privilege, nftables and AppArmor where appropriate |
+| Storage | Explicit mount validation, encryption and tested recovery |
+| Validation | Static checks and disposable-VM integration evidence |
+
+These are reference patterns, not universal requirements. Record alternatives and reasons in the decision log before changing them.
 
 ## Repository map
 
-- `docs/` — canonical specification, safety rules, workflow, decisions and
-  runbook templates.
-- `inventory/` — safe example Ansible inventory and variables only.
-- `playbooks/` and `roles/` — deliberately incomplete Ansible starting points.
-- `quadlet/` — container-unit design guidance.
-- `tests/` — test plan and lab integration evidence.
-- `.github/workflows/` — static CI only; no deployment workflow.
-- `AGENTS.md` — optional entry point for coding assistants that recognize it.
-  Canonical project rules remain in `docs/`.
+| Path | Purpose |
+| --- | --- |
+| `docs/` | Project specification, safety rules, decisions, workflow and runbooks |
+| `installation/` | Debian installation workflows and lab assets |
+| `inventory/` | Sanitized example Ansible inventory only |
+| `playbooks/`, `roles/` | Ansible starting points; some areas are deliberately incomplete |
+| `quadlet/` | Container-unit design guidance and examples |
+| `tests/` | Test plan, unit tests and lab integration evidence |
+| `.github/workflows/` | Static CI only; no deployment workflow |
+| `AGENTS.md` | Optional entry point for coding assistants; canonical rules remain in `docs/` |
 
-## Start here
+## Getting started
 
-1. Read [`docs/project-specification.md`](docs/project-specification.md).
-2. Read
-   [`docs/safety-and-change-control.md`](docs/safety-and-change-control.md).
-3. Review [`docs/decisions/decision-log.md`](docs/decisions/decision-log.md).
-4. Adapt
-   [`docs/runbooks/preflight-inventory.md`](docs/runbooks/preflight-inventory.md)
-   to your hardware.
-5. Choose a lab environment and complete the recovery design before configuring
-   physical hosts.
-6. Run `make help` and `make check`.
+1. **Understand the scope:** read [Project specification](docs/project-specification.md).
+2. **Understand the safety model:** read [Safety and change control](docs/safety-and-change-control.md).
+3. **Review decisions:** read the [decision log](docs/decisions/decision-log.md).
+4. **Inventory your environment:** adapt the [preflight inventory runbook](docs/runbooks/preflight-inventory.md) to your own hardware and network.
+5. **Plan recovery:** confirm console or out-of-band access, backup coverage and restore procedures before host changes.
+6. **Run local checks:** inspect available targets with `make help`, then run `make check` with the documented tools installed.
 
-## Lab evidence
+Clone the repository:
 
-- Debian 13 (Trixie) lab VM preseed:
-  [`installation/debian/lab-vm/`](installation/debian/lab-vm/).
-- Key-only SSH lab bootstrap runbook (ADR-012):
-  [`docs/runbooks/ssh-lab-bootstrap.md`](docs/runbooks/ssh-lab-bootstrap.md).
-- Rootless Podman + Quadlet QEMU lab results:
-  [`tests/integration/podman-quadlet-results.md`](tests/integration/podman-quadlet-results.md).
-- Test plan and status: [`tests/test-plan.md`](tests/test-plan.md).
+```bash
+git clone https://github.com/mblancolabs/homelab.git
+cd homelab
+make help
+```
 
-The lab installer requires an explicit target disk (`DISK`) and automatically
-confirms partitioning; the device name depends on the hypervisor's disk bus, so
-the ISO must be built for the VM it will install on. It is **not** a production
-physical-host installer. It installs SSH and `sudo`, disables root login, and
-adds the configured user to the `sudo` group. Generate the local, ignored
-`preseed.cfg` with `prepare-preseed.sh`; never commit that generated file
-because it contains a password hash. Test the preseed against your selected
-Debian ISO and VM hardware before relying on it.
+## Lab evidence and limitations
 
-## Development tools
+- **Debian 13 lab VM installer:** assets are in [`installation/debian/lab-vm/`](installation/debian/lab-vm/). The installer requires an explicit target disk and performs partitioning. The device name depends on the VM's disk bus; build and test the ISO for the selected VM.
+- **Preseed handling:** generate the local ignored `preseed.cfg` with `prepare-preseed.sh`. It contains a password hash and must never be committed.
+- **SSH bootstrap:** see the [SSH lab bootstrap runbook](docs/runbooks/ssh-lab-bootstrap.md) and ADR-012. The revised key-only policy still needs fresh lab validation.
+- **Podman + Quadlet:** see the [QEMU lab results](tests/integration/podman-quadlet-results.md).
+- **Outstanding validation:** see the [test plan](tests/test-plan.md).
 
-The project can be maintained manually or with any coding assistant. See
-[`docs/development-workflow.md`](docs/development-workflow.md) and
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
+Lab validation is not production acceptance. The physical-host workflow is incomplete, and standalone lab playbooks may change hosts; follow their documented approvals and safeguards.
+
+## Development and contribution
+
+You can work manually or with a coding assistant. Start with [Development workflow](docs/development-workflow.md) and [Contributing](CONTRIBUTING.md).
+
+Small, focused contributions are welcome: documentation, reproducible bug reports, safer defaults and test coverage are especially useful. Never include secrets or identifying details about private infrastructure in public issues or pull requests.
+
+## Security
+
+Do not report exploitable vulnerabilities or exposed secrets in public issues. Follow [SECURITY.md](SECURITY.md) for private reporting guidance. Keep passwords, tokens, private keys, LUKS recovery material, real host inventories and private network diagrams out of this repository.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE). Contributions are welcome under
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
+Released under the [MIT License](LICENSE).
+
+<p align="center">
+  <sub>Homelab · Understand every layer of your infrastructure.</sub>
+</p>
