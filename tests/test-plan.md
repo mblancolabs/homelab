@@ -41,9 +41,10 @@ Environments and conditions:
   malformed keys fail, preseed output is `0600`, and default packages include
   `python3`/`python3-apt`. These tests do not build or boot an ISO.
 - Disposable Debian VM (T-015): requires the completed revised T-013
-  administration path, a fresh snapshot and explicit approval. Run only the
-  tagged `debian_base` role through the human key plus passworded sudo path
-  and record sanitized evidence under `tests/integration/`.
+  administration path, a fresh snapshot and explicit approval. Follow
+  `docs/change-plans/debian-base-lab-integration-test.md`. Run only the
+  tagged `debian_base` role through the human key plus passworded sudo
+  path and record sanitized evidence under `tests/integration/`.
 
 ## Results
 
