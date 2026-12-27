@@ -75,6 +75,35 @@ references.
 - Treat hardcoded deployment values as a defect, even if they currently work on
   one machine.
 
+## Testing for new roles and features
+
+- Every new role or feature must ship with its corresponding tests in the same
+  change. Do not defer coverage to an untracked "later"; any accepted gap must
+  be documented and tracked in an issue.
+- Minimum coverage per change:
+  - Static: YAML lint, Ansible syntax and `ansible-lint` must cover the new
+    files. Extend `Makefile` lint/syntax paths when adding new locations.
+  - Unit: validation/preflight and other pure logic get localhost-only tests
+    under `tests/unit/`, wired into `tests/unit/run.sh`, covering both accepted
+    and rejected inputs. Validation must fail before any host-changing task.
+  - Integration: roles/features that change host state get a Molecule scenario
+    on the shared QEMU/KVM harness (issue #13) with first apply, idempotence
+    and state verification; wire it into CI per issue #14.
+- Until the shared harness (#13) is merged, host-changing roles still require
+  static and unit coverage plus an explicit integration test/change plan.
+  Record the integration gap in the completion report and a tracking issue;
+  never claim integration validation that was not executed.
+- Reuse the shared harness and its verification fragments. Do not fork per-role
+  VM plumbing. New scenarios must isolate VM resources (ports, PID files,
+  runtime directories) and use generic test values, never private inventory,
+  real hostnames or secrets.
+- A test that cannot run because a required tool is missing must fail, not
+  silently skip. Keep integration scenarios out of `make check` so static
+  checks stay fast, but provide an explicit Make target for each scenario.
+- Report exact commands and results, and distinguish static, unit, VM
+  integration and physical acceptance. A change is not complete until its own
+  tests have actually been executed.
+
 ## Required completion report
 
 For every meaningful change, report:

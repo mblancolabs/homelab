@@ -25,6 +25,34 @@ beyond one specific home network.
 - Never include a deployment workflow that targets real infrastructure without
   a separate design review and explicit approval gates.
 
+## Tests for new roles and features
+
+Every new role or feature must ship with its corresponding tests in the same
+pull request. Do not defer coverage to an untracked "later"; any accepted gap
+must be documented and tracked in an issue.
+
+- **Static:** YAML lint, Ansible syntax and `ansible-lint` must cover the new
+  files. Extend `Makefile` lint/syntax paths when adding new locations.
+- **Unit:** validation/preflight and other pure logic get localhost-only tests
+  under `tests/unit/`, wired into `tests/unit/run.sh`, covering both accepted
+  and rejected inputs. Validation must fail before any host-changing task.
+- **Integration:** roles/features that change host state get a Molecule
+  scenario on the shared QEMU/KVM harness (issue #13) with first apply,
+  idempotence and state verification, wired into CI per issue #14. Until that
+  harness is merged, include static and unit coverage plus an explicit
+  integration test/change plan, and record the gap in the pull request and a
+  tracking issue.
+- Reuse the shared harness and its verification fragments instead of per-role
+  VM plumbing. Scenarios must isolate VM resources and use generic test
+  values, never private inventory, real hostnames or secrets.
+- A test that cannot run because a required tool is missing must fail, not
+  silently skip. Integration scenarios stay out of `make check` but get an
+  explicit Make target.
+- Report exact commands and results, and distinguish static, unit, VM
+  integration and physical acceptance. A change is not complete until its own
+  tests have actually been executed; see the testing levels in
+  [`docs/development-workflow.md`](docs/development-workflow.md).
+
 ## Style
 
 - Never hardcode deployment-specific values (hostnames, IPs, CIDRs, domains,
