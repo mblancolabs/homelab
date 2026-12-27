@@ -105,5 +105,6 @@ rollback procedure is implied.
   caps and invalid paths/names.
 - Disposable Debian 13 VM apply, second-apply idempotence and rollback
   (T-015) are **pending**; they require the revised T-013 SSH administration
-  path plus explicit human approval for that specific lab apply (issue #3).
+  path plus explicit human approval for that specific lab apply, per
+  `docs/change-plans/debian-base-lab-integration-test.md` (issue #3).
 - No VM integration or physical acceptance is claimed by this role.
