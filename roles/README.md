@@ -10,11 +10,14 @@ Implemented:
   sudo grant, and fail-closed approval/recovery gates (ADR-012). The revised
   policy has completed T-013 VM validation; see
   [`ssh_access/README.md`](ssh_access/README.md).
+- `debian_base` — Debian 13 lab baseline: required timezone, time
+  synchronization, persistent size-bounded journald, explicit package policy
+  and unattended security upgrades with no automatic reboot (ADR-013).
+  Static and unit checks only; VM apply and idempotence (T-015) are pending;
+  see [`debian_base/README.md`](debian_base/README.md).
 
 Proposed future roles (not implemented yet):
 
-- `debian_base` — Debian 13 lab baseline with minimal packages, time sync,
-  bounded persistent journald and unattended security upgrades (ADR-013).
 - `debian_hardening` — AppArmor, nftables and audit tooling (SSH is handled by
   `ssh_access`; unattended upgrades belong to `debian_base`).
 - `podman_host` — production Podman installation and service account/storage

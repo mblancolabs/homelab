@@ -1,0 +1,50 @@
+---
+# Safe, generic defaults only. Deployment-specific values belong in an
+# untracked inventory or group_vars/host_vars file. See ADR-013 and
+# inventory/group_vars/lab_vms.yml.example.
+
+# Required deployment value: the role fails without a valid zoneinfo
+# timezone name and never guesses one from the controller.
+debian_base_timezone: ""
+
+# Generic baseline install set for the Debian 13 baseline: Debian's native
+# unattended-upgrade mechanism and its NTP client. Override only in private
+# vars after review.
+debian_base_packages:
+  - unattended-upgrades
+  - systemd-timesyncd
+
+# Opt-in removals only. Entries must be explicit Debian package names; the
+# role never uses autoremove, purge or wildcard patterns.
+debian_base_remove_packages: []
+
+# Reviewed generic cap for the persistent journal on disposable Debian 13
+# lab VMs. Override only after reviewing the storage and logging needs of
+# the target host.
+debian_base_journald_system_max_use: "256M"
+
+# Optionally refresh the apt cache before installing; useful for a first
+# apply on a VM whose package lists are stale.
+debian_base_apt_update_cache: false
+
+# Debian-native NTP client service to enable and start. No NTP servers are
+# invented here; Debian's default configuration applies unless private vars
+# select a different service.
+debian_base_time_sync_service: systemd-timesyncd
+
+# Generic Debian paths and unit names. All are overridable, validated to be
+# absolute without '..' segments, and never contain deployment-specific
+# data.
+debian_base_zoneinfo_dir: /usr/share/zoneinfo
+debian_base_journal_dir: /var/log/journal
+debian_base_journald_drop_in_dir: /etc/systemd/journald.conf.d
+# systemd drop-in files must end in '.conf'.
+debian_base_journald_drop_in_filename: 90-debian-base.conf
+debian_base_apt_config_dir: /etc/apt/apt.conf.d
+# APT's run-parts-style loader rejects dot-containing config names; keep it
+# dot-free and sorting after the vendor '50unattended-upgrades' conffile.
+debian_base_apt_unattended_filename: 51debian-base-unattended-upgrades
+# Timers that drive APT's periodic update and unattended-upgrade runs.
+debian_base_apt_timers:
+  - apt-daily.timer
+  - apt-daily-upgrade.timer

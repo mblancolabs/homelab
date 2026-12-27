@@ -16,6 +16,7 @@
 | T-012 | Lab baseline idempotence | Clean second apply; no exposure |
 | T-013 | SSH bootstrap and rollback | Key-only SSH; console/sudo retained |
 | T-014 | Bootstrap helper unit tests | Helper safety and private outputs |
+| T-015 | debian_base VM apply, idempotence | First apply; clean second apply |
 
 Environments and conditions:
 
@@ -39,6 +40,10 @@ Environments and conditions:
   generation returns a usable key file, forced replacement removes stale keys,
   malformed keys fail, preseed output is `0600`, and default packages include
   `python3`/`python3-apt`. These tests do not build or boot an ISO.
+- Disposable Debian VM (T-015): requires the completed revised T-013
+  administration path, a fresh snapshot and explicit approval. Run only the
+  tagged `debian_base` role through the human key plus passworded sudo path
+  and record sanitized evidence under `tests/integration/`.
 
 ## Results
 
@@ -52,3 +57,5 @@ Environments and conditions:
   remains superseded evidence in the change plan.
 - T-014 and current static checks: record exact commands/results in the change
   completion report; static and unit success is not VM integration evidence.
+- T-015 (debian_base VM apply, idempotence and rollback): pending; requires
+  explicit human approval for the specific lab apply (issue #3).

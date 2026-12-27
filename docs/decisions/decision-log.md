@@ -17,7 +17,7 @@ decisions.
 | ADR-010 | Monitoring | Proposed (discovery blocked) |
 | ADR-011 | Lab baseline scope | Accepted for lab only |
 | ADR-012 | SSH bootstrap and admin | Accepted; revised T-013 completed |
-| ADR-013 | Debian baseline and OS support | Design accepted; code pending |
+| ADR-013 | Debian baseline and OS support | Implemented; lab testing pending |
 
 Status notes and next actions:
 

@@ -18,5 +18,18 @@ podman_base_linger_user: "REPLACE_WITH_LAB_USER"
 # See tests/integration/podman-quadlet-results.md. Never enable on production.
 podman_base_enable_network_online_dropin: false
 
+# Debian 13 baseline (ADR-013). The timezone is REQUIRED: the role fails
+# without a valid zoneinfo name and never guesses one from the controller.
+debian_base_timezone: "REPLACE_WITH_TIMEZONE"
+
+# Optional overrides; see roles/debian_base/README.md. The defaults install
+# unattended-upgrades and systemd-timesyncd, keep the removal list empty and
+# cap the persistent journal at 256M.
+# debian_base_packages:
+#   - unattended-upgrades
+#   - systemd-timesyncd
+# debian_base_remove_packages: []
+# debian_base_journald_system_max_use: "256M"
+
 # SSH administration (ADR-012) is a separate, explicitly approved playbook:
 # playbooks/ssh-access.yml with private group_vars/ssh_access.yml.

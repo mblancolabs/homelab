@@ -1,0 +1,6 @@
+# Managed by Ansible role debian_base (ADR-013). Do not edit locally.
+# Persistent, size-bounded journal storage; the concrete cap is a reviewed,
+# overridable default documented in the role README.
+[Journal]
+Storage=persistent
+SystemMaxUse={{ debian_base_journald_system_max_use }}
