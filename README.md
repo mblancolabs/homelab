@@ -41,7 +41,7 @@ approvals. Do not treat examples or lab evidence as production acceptance.
 | Configuration management | Ansible |
 | Containers | Rootless-first Podman |
 | Container lifecycle | systemd + Quadlet |
-| Host security | SSH hardening, least privilege, nftables and AppArmor where supported and appropriate |
+| Host security | SSH hardening; nftables/AppArmor where supported/appropriate |
 | Storage | Explicit mount validation, encryption and tested recovery |
 | Validation | Static checks and disposable-VM integration evidence |
 
