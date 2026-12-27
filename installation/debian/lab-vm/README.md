@@ -249,7 +249,7 @@ the installer does not need a network HTTP server.
 
 1. Ensure dependencies are installed: `7z`, `cpio`, `curl`, `fakeroot`, `gzip`,
    `sha256sum`, `xorriso` and the BIOS MBR template. (On Debian/Ubuntu:
-   `sudo apt install p7zip-full cpio curl fakeroot gzip xorriso syslinux-utils`)
+   `sudo apt install p7zip-full cpio curl fakeroot gzip xorriso isolinux`)
 2. (Optional) Copy `preseed.conf.example` to `preseed.conf` and customize
    values. Obtain the selected source ISO's digest from Debian's signed checksum
    metadata and verify that trust chain independently; do not copy a digest from

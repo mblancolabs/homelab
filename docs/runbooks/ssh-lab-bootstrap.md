@@ -22,7 +22,7 @@ this procedure. The role does not recover or invent a password automatically.
 - Host-specific controller key paths outside the repository and approval
   attestations set to false outside an approved window.
 - The selected installer image's verified SHA-256 digest and a BIOS MBR template
-  (normally supplied by `syslinux-utils`; only UEFI has lab evidence).
+  (normally supplied by `isolinux`; only UEFI has lab evidence).
 
 Optional interactive SSH alias:
 

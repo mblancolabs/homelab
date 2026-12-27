@@ -58,7 +58,7 @@ fi
 
 printf '%s  %s\n' "$ISO_SHA256" "$ISO_FILE" | sha256sum -c -
 [[ -r "$ISO_MBR_FILE" ]] || {
-  echo "ERROR: BIOS MBR template not found: $ISO_MBR_FILE (install syslinux-utils or set ISO_MBR_FILE)." >&2
+  echo "ERROR: BIOS MBR template not found: $ISO_MBR_FILE (install isolinux or set ISO_MBR_FILE)." >&2
   exit 1
 }
 
