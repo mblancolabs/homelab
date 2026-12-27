@@ -25,15 +25,16 @@ Environments and conditions:
 - Lab/physical: T-005; VM then physical: T-006.
 - Lab: T-007; test account: T-008; isolated target: T-009; VM/physical: T-010.
 - Disposable Debian VM (T-012): requires a fresh snapshot and explicit
-  approval. Resume only after the revised T-013 administration path passes;
+  approval. The revised T-013 administration path is completed;
   day-to-day applies use a human key and passworded sudo, not the restricted
   automation account.
-- Disposable Debian VM (T-013): **revised policy pending new approval**. Follow
+- Disposable Debian VM (T-013): revised policy completed. Follow
   `docs/change-plans/ssh-lab-integration-test.md`. Required evidence includes
   fresh human and automation key logins, rejected password-only SSH attempts,
   successful post-apply human console login and sudo, legacy sudoers removal,
   a zero-change second apply and verified rollback. The 2026-12-26 run tested
-  the superseded password-lock policy and does not satisfy this revision.
+  the superseded password-lock policy and is retained only as historical
+  evidence.
 - Local shell tests (T-014): generate real temporary Ed25519 keys; prove helper
   generation returns a usable key file, forced replacement removes stale keys,
   malformed keys fail, preseed output is `0600`, and default packages include
@@ -47,7 +48,7 @@ Environments and conditions:
   Reboot persistence was observed in that environment; the workaround activates
   the target but is not a general network-readiness guarantee. Physical
   acceptance was not performed.
-- T-013 (historical lock-policy run): completed on 2026-12-26 and retained only
-  as superseded evidence in the change plan. Revised T-013 is pending.
+- T-013 (revised policy): completed. The 2026-12-26 historical lock-policy run
+  remains superseded evidence in the change plan.
 - T-014 and current static checks: record exact commands/results in the change
   completion report; static and unit success is not VM integration evidence.

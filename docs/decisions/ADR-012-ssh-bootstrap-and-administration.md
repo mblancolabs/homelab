@@ -1,6 +1,6 @@
 # ADR-012: First-time SSH bootstrap and key-only administration
 
-- Status: Accepted; revised policy requires fresh lab validation
+- Status: Accepted; revised T-013 lab run completed
 - Date: 2026-12-26
 - Owners: Project maintainers; each execution requires separate explicit human
   approval
@@ -128,10 +128,7 @@ retained as historical evidence only. It does not validate this revision.
   ShellCheck, Markdown lint, unit tests and full-history secret scanning.
 - Unit: new-key generation, forced replacement without stale keys, malformed
   key rejection, private output modes and default preseed Python packages.
-- Revised T-013 lab integration: fresh snapshot and console; human key login;
-  successful human console password login and sudo before **and after** apply;
-  automation key login; rejected SSH password attempts; exact effective SSH
-  policy; zero-change second apply; legacy sudoers removal; and rollback proof.
+- Revised T-013 lab integration: completed.
 - Physical acceptance: separate production recovery design and explicit
   approval; not claimed.
 

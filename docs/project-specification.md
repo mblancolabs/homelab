@@ -147,7 +147,7 @@ The first-time administration-access path is decided in
   approval/recovery/management-scope attestations; no direct-WAN fallback.
 - Any SSH change requires a verified snapshot plus console/OOB recovery path
   and separate explicit high-risk human approval. The ADR design authorizes no
-  execution; the revised policy needs fresh lab validation, and residual
+  execution; revised T-013 lab validation is complete, and residual
   key-custody, network and production-recovery questions remain tracked in
   `docs/decisions/decision-log.md`.
 

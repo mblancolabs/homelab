@@ -4,9 +4,9 @@ Parameterized Debian role for key-only SSH administration with retained human
 console/sudo passwords, a dedicated key-only automation account and fail-closed
 approval gates (ADR-012).
 
-**Current revision is static/unit checked but requires a fresh T-013 VM run.**
-The earlier run validated the superseded password-locking policy and is not
-evidence for this revision. No production acceptance is claimed.
+**Current revision is static/unit checked and has completed a fresh T-013 VM
+run.** The earlier run validated the superseded password-locking policy and is
+not evidence for this revision. No production acceptance is claimed.
 
 ## Policy
 
@@ -110,6 +110,6 @@ access; this role does not infer or restore password hashes.
 
 - Static and local unit checks cover role syntax/lint and helper regressions.
 - Revised disposable-VM integration (T-013), successful post-apply human sudo,
-  legacy sudoers removal and rollback are **pending new approval**.
+  legacy sudoers removal and rollback are completed.
 - The 2026-12-26 execution record is historical evidence for the superseded
   lock policy only.

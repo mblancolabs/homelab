@@ -16,7 +16,7 @@ decisions.
 | ADR-009 | Cloudflare Tunnel | Open (service discovery) |
 | ADR-010 | Monitoring | Proposed (discovery blocked) |
 | ADR-011 | Lab baseline scope | Accepted for lab only |
-| ADR-012 | SSH bootstrap and admin | Accepted; revised policy retest pending |
+| ADR-012 | SSH bootstrap and admin | Accepted; revised T-013 completed |
 | ADR-013 | Debian baseline and OS support | Design accepted; code pending |
 
 Status notes and next actions:
@@ -44,17 +44,17 @@ Status notes and next actions:
 - ADR-010: Verify Monit, Glances, Uptime Kuma and Pushover requirements.
 - ADR-011: See `ADR-011-lab-baseline-automation-scope.md`. Implement a
   generic parameterized role/playbook; validate static checks and VM
-  idempotence; keep production/hardware concerns out of scope. T-012 remains
-  paused until revised ADR-012 T-013 proves the human key plus passworded-sudo
-  administration path on the disposable VM.
+  idempotence; keep production/hardware concerns out of scope. The revised
+  ADR-012 T-013 run completed the human key plus passworded-sudo prerequisite;
+  any remaining T-012 approvals still apply.
 - ADR-012: See `ADR-012-ssh-bootstrap-and-administration.md`. Human admins use
   SSH keys while retaining local passwords for console and sudo. Day-to-day
   Ansible uses human passworded sudo; the key-only automation account has no
   default sudo grant. The old phase-2 lock is removed, host targeting is
   narrowed to `ssh_access`, and controller keys are per-host outside Git. The
   2026-12-26 run is historical evidence for the superseded lock policy only;
-  revised T-013, production recovery and each execution require separate
-  high-risk approval.
+  revised T-013 is completed, while production recovery and each execution
+  require separate high-risk approval.
 - ADR-013: See `ADR-013-debian-baseline-and-os-support.md`. `debian_base` is
   the first OS-specific baseline, initially for Debian 13 disposable lab VMs.
   Ubuntu and Arch require separate implementations, update policies and VM

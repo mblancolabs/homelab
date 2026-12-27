@@ -11,7 +11,8 @@
 Introduce key-only SSH with human local passwords retained for console/sudo and
 a dedicated key-only automation account with no default sudo grant. Affected
 hosts: `REPLACE_WITH_VERIFIED_PRODUCTION_HOSTS` from private inventory. The
-revised policy must pass the current T-013 lab test before production review.
+revised policy has completed the current T-013 lab test; production review
+remains separately gated.
 
 ## 2. Planned command and privilege
 

@@ -158,5 +158,5 @@ These real connection and privilege checks are required in addition to global
 ## Close the window
 
 Reset both attestations to false and record validation evidence. A new apply
-requires a new approval. Revised T-013 remains open until the post-apply human
+requires a new approval. Revised T-013 is closed after the post-apply human
 console/sudo checks and rollback evidence are recorded.

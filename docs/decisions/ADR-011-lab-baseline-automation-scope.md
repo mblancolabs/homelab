@@ -81,7 +81,6 @@ VM baseline** configuration:
   only intended packages/settings change.
 - Reboot/persistence behavior is only claimed when separately tested in the VM;
   physical acceptance is not claimed.
-- T-012 remains paused until the revised ADR-012 policy passes T-013 with a
-  working human key plus passworded-sudo administration path; see
-  `docs/project-specification.md`, section 8. The old lock-policy run does not
-  satisfy that prerequisite.
+- The T-012 prerequisite is satisfied by the completed revised ADR-012 T-013
+  run; see `docs/project-specification.md`, section 8. The old lock-policy run
+  remains superseded.

@@ -1,9 +1,9 @@
 # Change plan: disposable lab VM SSH bootstrap and key-only test (T-013)
 
-- Status: **REVISED POLICY — NEW EXECUTION NOT APPROVED**
+- Status: **REVISED POLICY — COMPLETED**
 - Related: ADR-012, `docs/runbooks/ssh-lab-bootstrap.md`,
   `roles/ssh_access/README.md`, `tests/test-plan.md`
-- Risk: High (SSH). Requires a new explicit approval for this revision.
+- Risk: High (SSH). Each execution requires separate explicit approval.
 
 ## 1. Objective and scope
 

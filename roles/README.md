@@ -8,7 +8,7 @@ Implemented:
 - `ssh_access` — parameterized key-only SSH administration with human
   console/sudo passwords retained, a key-only automation user with no default
   sudo grant, and fail-closed approval/recovery gates (ADR-012). The revised
-  policy requires fresh T-013 approval and VM validation; see
+  policy has completed T-013 VM validation; see
   [`ssh_access/README.md`](ssh_access/README.md).
 
 Proposed future roles (not implemented yet):
