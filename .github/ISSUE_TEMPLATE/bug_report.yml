@@ -1,35 +1,51 @@
----
 name: Bug report
-description: Report a reproducible defect without private infrastructure data
+description: Report a reproducible defect using sanitized details
 title: "[Bug]: "
-labels: [bug]
+labels:
+  - bug
 body:
   - type: markdown
     attributes:
-      value: >-
-        Remove all secrets, hostnames, addresses and personal key comments. Do
-        not use a public issue for an exploitable vulnerability; see
-        SECURITY.md.
+      value: |
+        Before submitting, search existing issues and remove secrets and private infrastructure details.
+        **Do not report exploitable vulnerabilities or exposed secrets here.** Follow [SECURITY.md](../../SECURITY.md) instead.
   - type: textarea
     id: summary
     attributes:
       label: Problem
-      description: What failed, and what did you expect instead?
+      description: What happened, what did you expect, and why is this a defect?
+      placeholder: Describe the observed behavior without private host or network identifiers.
     validations:
       required: true
   - type: textarea
-    id: reproduction
+    id: reproduce
     attributes:
-      label: Reproduction
-      description: Provide sanitized commands, inputs and observed output.
+      label: Reproduction steps
+      description: Provide minimal, sanitized commands, inputs and observed output.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Repository revision
+      description: Branch, tag or commit SHA.
+      placeholder: main / v0.x / commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Validation environment
+      description: OS/version, relevant tool versions, and whether this was static analysis, a disposable VM or physical hardware. Do not include hostnames, IPs, serials or personal details.
     validations:
       required: true
   - type: textarea
     id: validation
     attributes:
-      label: Validation context
-      description: >-
-        State whether this was static analysis, a disposable VM, or physical
-        hardware. Include tool versions and rollback impact where relevant.
-    validations:
-      required: true
+      label: Checks already performed
+      description: Exact commands and sanitized results; state what has not been tested.
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and recovery impact
+      description: Could this affect access, storage, network exposure, data integrity or recovery? Include safe rollback notes.
