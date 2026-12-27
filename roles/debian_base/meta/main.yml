@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: Project maintainers
+  description: >-
+    Debian 13 disposable-lab baseline: required timezone, time
+    synchronization, persistent size-bounded journald, explicit package
+    policy and unattended security upgrades with no automatic reboot
+    (ADR-013)
+  license: MIT
+  min_ansible_version: "2.22"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+dependencies: []

@@ -1,0 +1,127 @@
+---
+# Debian 13 disposable-lab baseline (ADR-013). Validation runs first and
+# must pass completely before any task below changes the host.
+
+- name: Run fail-closed preflight validation
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Verify the configured timezone exists on this host
+  ansible.builtin.stat:
+    path: "{{ debian_base_zoneinfo_dir }}/{{ debian_base_timezone }}"
+    follow: true
+  register: debian_base_timezone_entry
+
+- name: Assert the configured timezone exists on this host
+  ansible.builtin.assert:
+    that:
+      - debian_base_timezone_entry.stat.exists
+      - debian_base_timezone_entry.stat.isreg
+    fail_msg: >-
+      The configured debian_base_timezone '{{ debian_base_timezone }}' does
+      not resolve to a regular file under {{ debian_base_zoneinfo_dir }}.
+      Install the matching tzdata content or correct the timezone value.
+
+- name: Install the baseline packages
+  ansible.builtin.apt:
+    name: "{{ debian_base_packages }}"
+    state: present
+    update_cache: "{{ debian_base_apt_update_cache | bool }}"
+  become: true
+
+- name: Remove explicitly named packages
+  ansible.builtin.apt:
+    name: "{{ debian_base_remove_packages }}"
+    state: absent
+    autoremove: false
+    purge: false
+  become: true
+  when: debian_base_remove_packages | length > 0
+
+- name: Read the currently configured timezone
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - show
+      - --property=Timezone
+      - --value
+  changed_when: false
+  register: debian_base_current_timezone
+
+- name: Set the configured timezone
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - set-timezone
+      - "{{ debian_base_timezone }}"
+  become: true
+  changed_when: true
+  when: >-
+    debian_base_current_timezone.stdout | trim
+    != debian_base_timezone
+
+- name: Enable and start the configured time synchronization service
+  ansible.builtin.systemd:
+    name: "{{ debian_base_time_sync_service }}"
+    enabled: true
+    state: started
+  become: true
+
+- name: Ensure the persistent journal directory exists
+  ansible.builtin.file:
+    path: "{{ debian_base_journal_dir }}"
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: "2755"
+  become: true
+
+- name: Ensure the journald drop-in directory exists
+  ansible.builtin.file:
+    path: "{{ debian_base_journald_drop_in_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Apply the persistent size-bounded journald drop-in
+  ansible.builtin.template:
+    src: journald-debian-base.conf.j2
+    dest: >-
+      {{ debian_base_journald_drop_in_dir ~ '/' ~
+         debian_base_journald_drop_in_filename }}
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart systemd-journald
+
+- name: Enable and start the APT periodic timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  become: true
+  loop: "{{ debian_base_apt_timers }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Ensure the APT configuration directory exists
+  ansible.builtin.file:
+    path: "{{ debian_base_apt_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Apply the managed unattended-upgrades configuration
+  ansible.builtin.template:
+    src: apt-unattended-upgrades-debian-base.conf.j2
+    dest: >-
+      {{ debian_base_apt_config_dir ~ '/' ~
+         debian_base_apt_unattended_filename }}
+    owner: root
+    group: root
+    mode: "0644"
+  become: true

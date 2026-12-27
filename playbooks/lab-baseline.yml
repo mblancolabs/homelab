@@ -1,7 +1,10 @@
 ---
-- name: Apply disposable lab Podman and Quadlet prerequisite baseline
+- name: Apply disposable lab Debian host and Podman baseline
   hosts: lab_vms
   become: true
   gather_facts: true
   roles:
+    - role: debian_base
+      tags: [debian_base]
     - role: podman_base
+      tags: [podman_base]

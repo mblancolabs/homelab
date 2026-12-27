@@ -1,0 +1,32 @@
+# Managed by Ansible role debian_base (ADR-013). Do not edit locally.
+# Sorted after the vendor-managed '20auto-upgrades' and
+# '50unattended-upgrades' conffiles so the values below win; the vendor
+# files themselves are never edited.
+
+# Enable APT's periodic update and unattended-upgrade runs. Same values as
+# the vendor-shipped 20auto-upgrades default (unattended-upgrades 2.12).
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+
+# Restrict automatic upgrades to the Debian security suite only. The vendor
+# default also matches the base suite
+# ('origin=Debian,codename=${distro_codename},label=Debian'); the baseline
+# policy is security upgrades only, so the vendor list is cleared and
+# rebuilt from the security patterns reviewed in the Debian 13
+# unattended-upgrades 2.12 vendor configuration.
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename},label=Debian-Security";
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+
+# The baseline never reboots automatically and never removes packages
+# implicitly. These override the unattended-upgrades code defaults, which
+# remove newly unused dependencies (Remove-New-Unused-Dependencies) and
+# unused kernel packages (Remove-Unused-Kernel-Packages), so that package
+# cleanup always stays an explicit, reviewed operation.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "false";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";

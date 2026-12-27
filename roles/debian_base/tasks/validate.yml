@@ -1,0 +1,169 @@
+---
+# Fail-closed preflight for the ADR-013 baseline. Every check here runs
+# before any host-changing task in main.yml. This file contains only
+# assertions (and fact normalization) so it can also be imported by
+# validation-only unit tests on localhost.
+
+- name: Normalize the detected OS facts for validation
+  ansible.builtin.set_fact:
+    debian_base_facts: "{{ ansible_facts | default({}, true) }}"
+
+- name: Assert the detected OS is supported Debian 13
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_facts['distribution'] | default('unknown', true)
+        == 'Debian'
+      - >-
+        debian_base_facts['distribution_major_version']
+        | default('unknown', true) | string == '13'
+    fail_msg: >-
+      debian_base supports Debian 13 only; detected
+      '{{ debian_base_facts['distribution'] | default('unknown', true) }}'
+      major version
+      '{{ debian_base_facts['distribution_major_version']
+      | default('unknown', true) }}'.
+      Ubuntu, other derivatives and other releases require separate reviewed
+      support decisions and their own validation (ADR-013).
+
+- name: Assert the required timezone value is well-formed
+  ansible.builtin.assert:
+    that:
+      - debian_base_timezone | default('', true) is string
+      - (debian_base_timezone | default('', true) | trim | length) > 0
+      - >-
+        'REPLACE_WITH_' not in
+        (debian_base_timezone | default('', true))
+      - >-
+        debian_base_timezone | default('', true) is
+        match('^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$')
+    fail_msg: >-
+      debian_base_timezone is required and must be a zoneinfo name such as
+      'Region/City' using only letters, digits, '+', '-', '_' and '/'. The
+      allowed character set excludes '.', so path traversal is impossible.
+      Missing, empty, placeholder or invalid values fail before any change.
+
+- name: Assert the package install list is valid
+  ansible.builtin.assert:
+    that:
+      - debian_base_packages | default([], true) is sequence
+      - debian_base_packages | default([], true) is not string
+      - debian_base_packages | default([], true) is not mapping
+      - (debian_base_packages | default([], true) | length) > 0
+      - >-
+        debian_base_packages | default([], true) | select('string') | list
+        | length == debian_base_packages | default([], true) | length
+      - >-
+        debian_base_packages | default([], true)
+        | select('match', '^[a-z0-9][a-z0-9+.-]*$') | list | length
+        == debian_base_packages | default([], true) | length
+      - >-
+        'REPLACE_WITH_' not in
+        (debian_base_packages | default([], true) | join(' '))
+    fail_msg: >-
+      debian_base_packages must be a non-empty list of explicit Debian
+      package names (lowercase letters, digits, '+', '-' and '.'). Strings,
+      mappings, wildcards and REPLACE_WITH_* placeholders are rejected
+      before any change.
+
+- name: Assert the package removal list is valid
+  ansible.builtin.assert:
+    that:
+      - debian_base_remove_packages | default([], true) is sequence
+      - debian_base_remove_packages | default([], true) is not string
+      - debian_base_remove_packages | default([], true) is not mapping
+      - >-
+        debian_base_remove_packages | default([], true) | select('string')
+        | list | length == debian_base_remove_packages | default([], true)
+        | length
+      - >-
+        debian_base_remove_packages | default([], true)
+        | select('match', '^[a-z0-9][a-z0-9+.-]*$') | list | length
+        == debian_base_remove_packages | default([], true) | length
+      - >-
+        'REPLACE_WITH_' not in
+        (debian_base_remove_packages | default([], true) | join(' '))
+    fail_msg: >-
+      debian_base_remove_packages must be a list of explicit Debian package
+      names (it may be empty). Strings, mappings, wildcards and
+      REPLACE_WITH_* placeholders are rejected before any change; removal is
+      always explicit and opt-in.
+
+- name: Assert the journald size cap is valid
+  ansible.builtin.assert:
+    that:
+      - debian_base_journald_system_max_use | default('', true) is string
+      - >-
+        debian_base_journald_system_max_use | default('', true) is
+        match('^[0-9]+([KMGT])?$')
+    fail_msg: >-
+      debian_base_journald_system_max_use must be a systemd size value such
+      as '256M' or '2G' (an integer with an optional K, M, G or T suffix).
+
+- name: Assert managed directories are valid
+  ansible.builtin.assert:
+    that:
+      - item is match('^/[A-Za-z0-9._/-]+$')
+      - not item.endswith('/')
+      - "'..' not in item.split('/')"
+    fail_msg: >-
+      '{{ item }}' must be an absolute directory path without '..' segments
+      or a trailing slash.
+  loop:
+    - "{{ debian_base_zoneinfo_dir | default('', true) }}"
+    - "{{ debian_base_journal_dir | default('', true) }}"
+    - "{{ debian_base_journald_drop_in_dir | default('', true) }}"
+    - "{{ debian_base_apt_config_dir | default('', true) }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Assert managed file names are valid
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_journald_drop_in_filename | default('', true) is
+        match('^[A-Za-z0-9._-]+\\.conf$')
+      - >-
+        debian_base_apt_unattended_filename | default('', true) is
+        match('^[A-Za-z0-9_-]+$')
+    fail_msg: >-
+      debian_base_journald_drop_in_filename must be a systemd drop-in name
+      ending in '.conf' and debian_base_apt_unattended_filename must be a
+      dot-free apt run-parts-style config name.
+
+- name: Assert the time synchronization service name is valid
+  ansible.builtin.assert:
+    that:
+      - debian_base_time_sync_service | default('', true) is string
+      - >-
+        debian_base_time_sync_service | default('', true) is
+        match('^[A-Za-z0-9@._-]+$')
+    fail_msg: >-
+      debian_base_time_sync_service must be a valid systemd unit name.
+
+- name: Assert the APT timer list is valid
+  ansible.builtin.assert:
+    that:
+      - debian_base_apt_timers | default([], true) is sequence
+      - debian_base_apt_timers | default([], true) is not string
+      - debian_base_apt_timers | default([], true) is not mapping
+      - (debian_base_apt_timers | default([], true) | length) > 0
+      - >-
+        debian_base_apt_timers | default([], true) | select('string') | list
+        | length == debian_base_apt_timers | default([], true) | length
+    fail_msg: >-
+      debian_base_apt_timers must be a non-empty list of systemd timer unit
+      names. Strings, mappings and non-string entries are rejected before
+      any change.
+
+- name: Assert each APT timer unit name is valid
+  ansible.builtin.assert:
+    that:
+      - item is match('^[A-Za-z0-9@._-]+$')
+      - "'REPLACE_WITH_' not in item"
+    fail_msg: >-
+      Every debian_base_apt_timers entry must be a valid systemd unit name
+      without REPLACE_WITH_* placeholders.
+  loop: "{{ debian_base_apt_timers | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
