@@ -1,0 +1,25 @@
+# Dependabot version updates are intentionally limited to tracked manifests.
+# Security alerts and security-update PRs are managed separately in repository settings.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      non-major:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      non-major:
+        update-types:
+          - "minor"
+          - "patch"
