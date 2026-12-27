@@ -39,9 +39,10 @@ unattended-upgrade policy.
    Current and future OS-specific roles should provide these semantics where
    the target OS supports them:
 
-   - an explicitly configured timezone and verified time synchronization;
+   - an explicitly configured timezone, required as a deployment value rather
+     than invented or defaulted, and verified time synchronization;
    - persistent, size-bounded journald storage;
-   - a generic, overridable package installation set;
+   - a safe, generic, overridable package installation set;
    - an empty-by-default removal list containing only explicitly named,
      opt-in removals;
    - no implicit `autoremove`, broad cleanup or unrequested package removal;
@@ -56,10 +57,13 @@ unattended-upgrade policy.
 
    Manage timezone and time synchronization, persistent journald with a
    reviewed and overridable size cap, explicit packages, and Debian unattended
-   security upgrades. The role itself does not reboot the host and configures
-   no automatic reboot by default. Its documentation must identify pending
-   reboot handling as an operator responsibility rather than claiming that
-   installing updates completes every update immediately.
+   security upgrades. The timezone is a required deployment value: the role
+   must fail clearly when it is missing, placeholder or invalid, and must not
+   infer it from the controller or invent a default. The role itself does not
+   reboot the host and configures no automatic reboot by default. Its
+   documentation must identify pending reboot handling as an operator
+   responsibility rather than claiming that installing updates completes every
+   update immediately.
 
 4. **Treat other operating systems as separate backends, not variable
    overrides.**
@@ -88,6 +92,19 @@ unattended-upgrade policy.
    Those layers require their own OS-specific review, implementation and
    validation. SSH, storage and firewall changes retain their independent
    approval and recovery gates.
+
+7. **Keep the baseline scope explicitly limited.**
+
+   `debian_base` excludes, and must not silently configure:
+
+   - SSH administration (handled by `ssh_access`);
+   - storage, LUKS or mount configuration;
+   - firewall, routing, VLAN, VPN or tunnel policy;
+   - container or Quadlet workload deployment (prerequisites remain separate,
+     for example `podman_base`);
+   - application services or their dependencies.
+
+   Adding any of these to `debian_base` requires a separate reviewed decision.
 
 ## Alternatives considered
 
