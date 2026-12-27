@@ -2,7 +2,7 @@
 
 ## Summary
 
-<!-- What problem does this change solve? Link related issues with "Closes #123". -->
+<!-- Describe the problem. Link related issues, e.g. "Closes #123". -->
 
 ## Scope and impact
 
@@ -33,4 +33,4 @@
 
 ## Reviewer notes
 
-<!-- Open questions, trade-offs, follow-up work, or areas needing extra scrutiny. -->
+<!-- Open questions, trade-offs, or follow-up work. -->
