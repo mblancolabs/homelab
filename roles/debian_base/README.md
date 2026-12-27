@@ -104,7 +104,8 @@ rollback procedure is implied.
   missing/invalid required values, malformed package lists, invalid size
   caps and invalid paths/names.
 - Disposable Debian 13 VM apply, second-apply idempotence and rollback
-  (T-015) are **pending**; they require the revised T-013 SSH administration
-  path plus explicit human approval for that specific lab apply, per
-  `docs/change-plans/debian-base-lab-integration-test.md` (issue #3).
-- No VM integration or physical acceptance is claimed by this role.
+  (T-015) completed on 2026-12-27 with explicit human approval, per
+  `docs/change-plans/debian-base-lab-integration-test.md`; evidence in
+  `tests/integration/debian-base-results.md`. An automated Molecule
+  scenario on the shared harness remains a follow-up (issues #13, #14).
+- No physical acceptance is claimed by this role.
