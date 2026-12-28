@@ -1,0 +1,174 @@
+---
+name: Integration
+
+# Disposable hosted QEMU/KVM integration CI (GitHub issue #14). Runs the
+# existing shared Molecule harness unchanged via the `integration-*` Make
+# targets; static checks remain in validate.yml. Adding a future role's
+# scenario to CI is one matrix row plus one Make target (see
+# tests/integration/qemu/README.md).
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded pull request runs. Runs on main are never cancelled so
+# default-branch evidence is preserved (same policy as validate.yml).
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  molecule-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One row per role scenario: the Make target to run, the role
+          # directory and the Molecule scenario name. Drift and negative
+          # scenarios stay local-only for now (issue #14).
+          - target: integration-debian-base
+            role: debian_base
+            scenario: qemu
+    steps:
+      - name: Check out repository
+        # v7.0.1 (same pin as validate.yml)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM device access (GitHub-documented runner setup)
+        # On GitHub-hosted ubuntu-24.04 runners /dev/kvm exists and nested
+        # virtualization works, but the device is root:kvm 0660 and the
+        # runner user is not in the kvm group (actions/runner-images
+        # #8542/#7670; usermod cannot take effect mid-job). This is the
+        # udev rule GitHub itself documents for hosted runners. It applies
+        # only to the disposable single-job runner, grants access to a
+        # device that is genuinely present, and does not weaken the strict
+        # readable/writable preflight below.
+        run: |
+          set -euo pipefail
+          # One udev rule line; split only to satisfy the 80-column lint.
+          rule='KERNEL=="kvm", GROUP="kvm", MODE="0666",'
+          rule+=' OPTIONS+="static_node=kvm"'
+          printf '%s\n' "$rule" |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Preflight KVM availability
+        # Fail before installing or starting anything expensive. The shared
+        # harness requires KVM and has no silent TCG fallback; do not weaken
+        # this check or fall back to another runner type. The udev step
+        # above is the only, GitHub-sanctioned device-permission change;
+        # anything that still fails here is a real KVM problem to report,
+        # never to work around.
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "ERROR: ${1}" >&2
+            echo "Hosted QEMU/KVM integration requires a readable and" >&2
+            echo "writable /dev/kvm character device on the runner." >&2
+            echo "The harness deliberately has no TCG fallback; do not" >&2
+            echo "change KVM permissions or fall back to another runner" >&2
+            echo "type." >&2
+            exit 1
+          }
+          test -c /dev/kvm ||
+            fail "/dev/kvm does not exist or is not a character device"
+          test -r /dev/kvm || fail "/dev/kvm is not readable by this user"
+          test -w /dev/kvm || fail "/dev/kvm is not writable by this user"
+          echo "KVM device /dev/kvm is usable"
+
+      - name: Set up Python
+        # v7.1.0 (same pin and Python version as validate.yml)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Install disposable-runner packages
+        # Only what the shared harness needs on the disposable hosted
+        # runner: the QEMU system emulator and qemu-img, one supported
+        # NoCloud ISO builder (cloud-image-utils provides cloud-localds),
+        # the SSH client (ssh-keygen and the Ansible SSH connection), curl
+        # and CA certificates for the digest-pinned image download. No
+        # graphical QEMU frontend and no OVMF: the manual installer uses
+        # those, this harness does not.
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 \
+            qemu-utils \
+            cloud-image-utils \
+            openssh-client \
+            curl \
+            ca-certificates
+
+      - name: Run the Molecule QEMU/KVM scenario
+        # The existing shared harness target; boots and destroys one
+        # disposable guest (including on failure, via --destroy=always).
+        # The id lets the cleanup step tell "the scenario never started"
+        # (conclusion: skipped, e.g. the KVM preflight failed) apart from
+        # "the scenario ran" (conclusion: success or failure).
+        id: scenario
+        run: make "${{ matrix.target }}"
+
+      - name: Unconditional Molecule destroy (cleanup)
+        # Belt-and-braces cleanup through Molecule's reviewed destroy path
+        # (never custom process killing), for every matrix row. It is
+        # idempotent: after a successful run it is a no-op.
+        #
+        # When the scenario step was skipped (an earlier setup step, such
+        # as the KVM preflight, failed) no guest could have been created,
+        # so cleanup reports that and exits successfully: the original
+        # failure already fails the job and must stay the one actionable
+        # error. When the scenario ran, cleanup must succeed; anything
+        # else fails clearly.
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.scenario.conclusion }}" == "skipped" ]]; then
+            echo "The scenario step never started (an earlier setup step" >&2
+            echo "failed or was skipped), so no guest could have been" >&2
+            echo "created and no Molecule cleanup is required. The job is" >&2
+            echo "already failing for that original reason." >&2
+            exit 0
+          fi
+          if ! command -v molecule >/dev/null 2>&1; then
+            echo "ERROR: the scenario ran, but molecule is not installed," >&2
+            echo "so the Molecule destroy path cannot run. This is a" >&2
+            echo "workflow defect to fix, not to hide." >&2
+            exit 1
+          fi
+          cd "roles/${{ matrix.role }}"
+          MOLECULE_PROJECT_DIRECTORY="$GITHUB_WORKSPACE" \
+          ANSIBLE_ROLES_PATH="$GITHUB_WORKSPACE/roles" \
+            molecule destroy --scenario-name "${{ matrix.scenario }}"
+
+      - name: Audit for leftover QEMU processes (read-only)
+        # Read-only post-cleanup audit: report and fail if any QEMU process
+        # survived. Never signals or kills anything; the disposable runner
+        # starts no other QEMU workloads, so any hit is a leftover from this
+        # scenario and a harness or workflow defect to be reported, not
+        # hidden.
+        if: always()
+        run: |
+          set -euo pipefail
+          leftover="$(pgrep -af 'qemu-system-' || true)"
+          if [[ -n "$leftover" ]]; then
+            echo "ERROR: QEMU processes were still running after cleanup:" >&2
+            printf '%s\n' "$leftover" >&2
+            exit 1
+          fi
+          echo "No leftover QEMU processes found."

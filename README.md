@@ -58,8 +58,9 @@ and reasons in the decision log before changing them.
 - `quadlet/` — design guidance only; no service-unit examples are currently
   included.
 - `tests/` — test plan, unit tests and lab integration evidence.
-- `.github/workflows/` — static CI only (GitHub-hosted runners, no additional
-  secrets); no deployment workflow.
+- `.github/workflows/` — hosted CI for static checks and disposable-VM
+  integration tests (GitHub-hosted runners, no additional secrets, no
+  deployment workflow).
 - `AGENTS.md` — optional entry point for coding assistants. Canonical project
   rules remain in `docs/`.
 

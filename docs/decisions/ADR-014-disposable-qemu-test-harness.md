@@ -1,7 +1,9 @@
 # ADR-014: Disposable local QEMU/KVM integration-test harness
 
 - Status: Accepted; implemented, harness unit-tested, and the debian_base
-  scenarios passed on the first approved local VM run (2026-12-28)
+  scenarios passed on the first approved local VM run (2026-12-28).
+  Amended 2026-12-29 (issue #14, PR #27) to add bounded hosted
+  disposable-CI wiring for the main scenario.
 - Date: 2026-12-28
 - Owners: Project maintainers
 - Related: ADR-011, ADR-012, ADR-013, GitHub issues #13, #3, #14
@@ -30,9 +32,12 @@ The Molecule/QEMU test-tooling ecosystem contains outdated third-party QEMU
 drivers that are not maintained against current Molecule; the harness must not
 depend on one.
 
-Hosted CI cannot run KVM-accelerated VMs safely or cheaply (nested
-virtualization, runner trust, time), and CI integration is a separate decision
-(issue #14).
+Hosted CI integration was initially out of scope for the harness
+(issue #13) and remained a separate decision (issue #14). Standard
+GitHub-hosted x64 runners do expose a KVM device with working nested
+virtualization, but the runner user lacks access to it by default and the
+runner remains a disposable, untrusted-for-production environment, so any
+CI wiring needs its own reviewed boundaries.
 
 ## Decision
 
@@ -112,13 +117,25 @@ virtualization, runner trust, time), and CI integration is a separate decision
    Shared fragments cover OS identity, package state, systemd unit state and
    file state; role-specific assertions stay in the role's scenario.
 
-8. **Local-only execution; CI deferred.**
+8. **Local-first execution; bounded hosted CI (amended 2026-12-29,
+   issue #14).**
    Integration targets are explicit Make targets (`make
    integration-debian-base`, ...) and are never part of `make check` or
-   `static-checks`. GitHub Actions integration, hosted-runner KVM constraints
-   and any CI wiring are deliberately deferred to issue #14. Until then, VM
-   integration runs are local, opt-in, and each first run requires explicit
-   human approval.
+   `static-checks`. Locally, VM runs are opt-in and the first run of a
+   scenario requires explicit human approval. Issue #14 (PR #27) added a
+   separate hosted workflow (`.github/workflows/integration.yml`) that
+   runs the unchanged `integration-debian-base` target on a disposable
+   GitHub-hosted `ubuntu-24.04` runner: it grants the runner user access
+   to the KVM device with the udev rule GitHub documents for hosted
+   runners (the device exists there with working nested virtualization,
+   but is `root:kvm 0660` and the runner user is not in the `kvm` group),
+   keeps the strict readable/writable `/dev/kvm` preflight (no TCG
+   fallback, no other runner type), installs only the packages the
+   harness needs, cleans up unconditionally through Molecule's destroy
+   path followed by a read-only leftover-process audit, uploads no
+   artifacts, and currently runs only the main `qemu` scenario via a
+   one-entry matrix. The drift and negative scenarios remain local-only
+   until a separately reviewed change adds them as further matrix rows.
 
 ## Alternatives considered
 
@@ -184,4 +201,8 @@ virtualization, runner trust, time), and CI integration is a separate decision
   create/converge/verify command) required and received explicit human
   approval before execution; the passing debian_base runs are recorded in
   `tests/integration/debian-base-molecule-results.md` (T-016).
-- CI wiring (issue #14) requires a separately reviewed decision.
+- The hosted-CI wiring (issue #14) was reviewed and approved through PR #27
+  (including the KVM udev step for hosted runners, approved by the
+  repository owner during that review). Changing its boundaries — runner
+  type, KVM handling, scenario matrix, triggers, permissions — still
+  requires a separately reviewed decision.

@@ -46,10 +46,13 @@ Environments and conditions:
   `docs/change-plans/debian-base-lab-integration-test.md`. Run only the
   tagged `debian_base` role through the human key plus passworded sudo
   path and record sanitized evidence under `tests/integration/`.
-- Automated disposable QEMU/KVM scenarios (T-016): run via
-  `make integration-debian-base` (and its drift/negative variants) after
-  explicit human approval for the first local VM run. The shared harness
-  is described in ADR-014 and
+- Automated disposable QEMU/KVM scenarios (T-016): the main `qemu` scenario
+  (`make integration-debian-base`) runs both locally (after explicit human
+  approval for the first local VM run) and in hosted disposable CI
+  (`.github/workflows/integration.yml`); the drift-repair and negative
+  timezone scenarios (`integration-debian-base-drift` /
+  `integration-debian-base-negative`) remain local-only for now. The shared
+  harness is described in ADR-014 and
   `tests/integration/qemu/README.md`; static checks never start a VM.
 
 ## Results
@@ -74,5 +77,7 @@ Environments and conditions:
   [`integration/debian-base-molecule-results.md`](integration/debian-base-molecule-results.md).
   Covers the main `debian_base` scenario (first apply, idempotence with
   `changed=0`, full state verification, scoped destroy), the drift-repair
-  scenario and the negative timezone scenario. T-015 remains the
-  human-approved record for the private lab inventory.
+  scenario and the negative timezone scenario. The main `qemu` scenario
+  additionally runs in hosted disposable CI; hosted-run evidence is recorded
+  in the same results file. T-015 remains the human-approved record for the
+  private lab inventory.

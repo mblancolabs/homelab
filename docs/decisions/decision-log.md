@@ -63,9 +63,10 @@ Status notes and next actions:
   support does not automatically extend to the installer or other roles.
 - ADR-014: See `ADR-014-disposable-qemu-test-harness.md`. The disposable
   local Molecule + QEMU/KVM harness (issue #13) is implemented with
-  `debian_base` as its first consumer; the first local VM run still requires
-  explicit human approval, GitHub Actions integration is deferred to #14,
-  and the manual T-015 path under #3 remains in force.
+  `debian_base` as its first consumer; hosted CI wiring (issue #14) runs the
+  main `qemu` scenario on disposable GitHub-hosted runners, while drift and
+  negative scenarios stay local-only, and the manual T-015 path under #3
+  remains in force.
 
 ## ADR template
 
