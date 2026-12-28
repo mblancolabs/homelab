@@ -1,6 +1,10 @@
 ---
 # Verifier for the negative scenario: proves the role failed before any
-# package or configuration change (GitHub issue #13).
+# configuration change (GitHub issue #13). The Debian 13 genericcloud image
+# already contains the role's baseline packages, so the negative proof is
+# that nothing changed at all: no timezone change, no managed drop-in or
+# directory created, and vendor configuration plus scope evidence
+# byte-identical to the pre-apply capture.
 - name: Verify the invalid timezone failed before any change
   hosts: all
   become: false
@@ -15,24 +19,27 @@
       ansible.builtin.include_tasks:
         file: "{{ qemu_harness_dir }}/fragments/os.yml"
 
-    - name: Assert the role packages were not installed
-      ansible.builtin.command:
-        argv:
-          - dpkg-query
-          - -W
-          - -f=${db:Status-Abbrev}
-          - "{{ item }}"
+    - name: Collect managed drop-in and directory states
+      ansible.builtin.stat:
+        path: "{{ item }}"
       loop:
-        - unattended-upgrades
-        - systemd-timesyncd
+        - /etc/systemd/journald.conf.d/90-debian-base.conf
+        - /etc/systemd/journald.conf.d
+        - /etc/apt/apt.conf.d/51debian-base-unattended-upgrades
       loop_control:
         label: "{{ item }}"
-      register: debian_base_negative_packages
-      changed_when: false
-      failed_when: >-
-        debian_base_negative_packages.results
-        | selectattr('rc', 'defined')
-        | selectattr('rc', 'equalto', 0) | list | length > 0
+      register: debian_base_negative_dropins
+
+    - name: Assert the managed drop-ins were not created
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists
+        fail_msg: >-
+          '{{ item.item }}' was created despite the invalid timezone; the
+          role must fail before any configuration change.
+      loop: "{{ debian_base_negative_dropins.results }}"
+      loop_control:
+        label: "{{ item.item }}"
 
     - name: Collect managed drop-in states
       ansible.builtin.stat:

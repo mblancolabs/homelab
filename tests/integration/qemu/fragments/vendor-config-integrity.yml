@@ -21,7 +21,7 @@
   ansible.builtin.set_fact:
     qemu_verify_vendor_hashes_now: >-
       {{ qemu_verify_vendor_hash_results.results
-         | map(attribute='stdout') | map('trim') | list }}
+      | map(attribute='stdout') | map('trim') | list }}
 
 - name: Assert vendor-managed configuration files are unchanged
   ansible.builtin.assert:
@@ -29,7 +29,7 @@
       - >-
         qemu_verify_vendor_hashes_now ==
         (lookup('file', molecule_ephemeral_directory ~ '/vendor-hashes.txt')
-         | trim | split("\n"))
+        | from_json)
     fail_msg: >-
       A vendor-managed configuration file changed during the apply. The role
       must only write its own drop-ins, never vendor files. Pre-apply hashes

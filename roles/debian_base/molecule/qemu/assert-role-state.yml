@@ -77,23 +77,20 @@
   become: true
   register: debian_base_apt_dump
 
-- name: Normalize the effective APT configuration lines
+- name: Normalize the effective APT configuration checks
   ansible.builtin.set_fact:
-    debian_base_apt_lines: >-
-      {{ debian_base_apt_dump.stdout | trim | split("\n")
-      | map('trim') | list }}
+    debian_base_apt_checks: >-
+      {{ debian_base_apt_dump.stdout | trim }}
 
 - name: Assert APT periodic updates and unattended upgrades are enabled
   ansible.builtin.assert:
     that:
       - >-
-        debian_base_apt_lines
-        | select('match', '^APT::Periodic::Update-Package-Lists "1";$')
-        | list | length >= 1
+        debian_base_apt_checks is
+        search('(?m)^APT::Periodic::Update-Package-Lists "1";$')
       - >-
-        debian_base_apt_lines
-        | select('match', '^APT::Periodic::Unattended-Upgrade "1";$')
-        | list | length >= 1
+        debian_base_apt_checks is
+        search('(?m)^APT::Periodic::Unattended-Upgrade "1";$')
     fail_msg: >-
       The effective APT configuration does not enable periodic updates and
       unattended upgrades.
@@ -102,56 +99,59 @@
   ansible.builtin.assert:
     that:
       - >-
-        debian_base_apt_lines
-        | select('match', '^Unattended-Upgrade::Automatic-Reboot "false";$')
-        | list | length >= 1
+        debian_base_apt_checks is
+        search('(?m)^Unattended-Upgrade::Automatic-Reboot "false";$')
       - >-
-        debian_base_apt_lines
-        | select('match',
-                 '^Unattended-Upgrade::Automatic-Reboot-WithUsers "false";$')
-        | list | length >= 1
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Automatic-Reboot-WithUsers "false";$')
       - >-
-        debian_base_apt_lines
-        | select('match',
-                 '^Unattended-Upgrade::Remove-Unused-Dependencies "false";$')
-        | list | length >= 1
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-Unused-Dependencies "false";$')
       - >-
-        debian_base_apt_lines
-        | select('match',
-                 '^Unattended-Upgrade::Remove-New-Unused-Dependencies
-                 "false";$')
-        | list | length >= 1
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-New-Unused-Dependencies "false";$')
       - >-
-        debian_base_apt_lines
-        | select('match',
-                 '^Unattended-Upgrade::Remove-Unused-Kernel-Packages
-                 "false";$')
-        | list | length >= 1
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";$')
     fail_msg: >-
       The effective unattended-upgrades configuration does not force
       automatic reboot off and implicit package removal off.
 
-- name: Collect the effective unattended-upgrade origins
+- name: Record the effective origins key
   ansible.builtin.set_fact:
-    debian_base_origins: >-
-      {{ debian_base_apt_lines
-         | select('match', '^Unattended-Upgrade::Origins-Pattern') | list }}
+    debian_base_origins_key: 'Unattended-Upgrade::Origins-Pattern::'
+
+- name: Count the effective unattended-upgrade origins
+  ansible.builtin.set_fact:
+    debian_base_origins_count: >-
+      {{ debian_base_apt_checks
+         | regex_findall('(?m)^Unattended-Upgrade::Origins-Pattern::')
+         | length }}
+    debian_base_origins_security_count: >-
+      {{ debian_base_apt_checks
+         | regex_findall('(?m)^' ~ debian_base_origins_key
+         ~ ' "[^"]*Debian-Security')
+         | length }}
+    debian_base_origins_base_count: >-
+      {{ debian_base_apt_checks
+         | regex_findall('(?m)^' ~ debian_base_origins_key
+         ~ ' "[^"]*label=Debian";')
+         | length }}
 
 - name: Assert security-only unattended-upgrade origins
   ansible.builtin.assert:
     that:
-      - debian_base_origins | length == 2
-      - >-
-        debian_base_origins
-        | select('search', 'Debian-Security') | list | length == 2
-      - >-
-        debian_base_origins
-        | select('search', 'label=Debian"') | list | length == 0
+      - debian_base_origins_count | int == 2
+      - debian_base_origins_security_count | int == 2
+      - debian_base_origins_base_count | int == 0
     fail_msg: >-
       The effective unattended-upgrade origins are not restricted to the two
-      reviewed Debian security patterns ({{ debian_base_origins }}).
+      reviewed Debian security patterns (security={{
+        debian_base_origins_security_count }},
+      total={{ debian_base_origins_count }},
+      base-suite={{ debian_base_origins_base_count }}).
 
-- name: Assert no firewall tooling was introduced
+- name: Query firewall tooling packages
   ansible.builtin.command:
     argv:
       - dpkg-query
@@ -164,8 +164,18 @@
     - firewalld
   loop_control:
     label: "{{ item }}"
-  register: debian_base_firewall_absent
+  register: debian_base_firewall_query
   changed_when: false
-  failed_when: debian_base_firewall_absent.results
-    | selectattr('rc', 'defined')
-    | selectattr('rc', 'equalto', 0) | list | length > 0
+  failed_when: false
+
+- name: Assert no firewall tooling was introduced
+  ansible.builtin.assert:
+    that:
+      - not (item.stdout | trim is match('^ii'))
+    fail_msg: >-
+      Firewall tooling package '{{ item.item }}' is installed
+      (status '{{ item.stdout | trim }}'), but the baseline must not
+      introduce any firewall configuration or tooling.
+  loop: "{{ debian_base_firewall_query.results }}"
+  loop_control:
+    label: "{{ item.item }}"

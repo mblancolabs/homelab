@@ -53,10 +53,9 @@
       ansible.builtin.copy:
         dest: "{{ molecule_ephemeral_directory }}/vendor-hashes.txt"
         mode: "0600"
-        content: |
-          {% for result in qemu_vm_vendor_hash_results.results %}
-          {{ result.stdout | trim }}
-          {% endfor %}
+        content: >-
+          {{ qemu_vm_vendor_hash_results.results
+          | map(attribute='stdout') | map('trim') | list | to_json }}
       delegate_to: localhost
       become: false
 
@@ -74,9 +73,12 @@
       ansible.builtin.copy:
         dest: "{{ molecule_ephemeral_directory }}/scope-evidence.txt"
         mode: "0600"
-        content: |
-          {% for result in qemu_vm_scope_results.results %}
-          {{ result.item.label }} {{ result.stdout | hash('sha256') }}
-          {% endfor %}
+        content: >-
+          {%- set entries = [] -%}
+          {%- for result in qemu_vm_scope_results.results -%}
+          {%- set _ = entries.append(result.item.label ~ ' '
+          ~ (result.stdout | hash('sha256'))) -%}
+          {%- endfor -%}
+          {{ entries | to_json }}
       delegate_to: localhost
       become: false

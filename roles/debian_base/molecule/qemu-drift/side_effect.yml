@@ -9,6 +9,10 @@
   hosts: all
   become: true
   gather_facts: false
+  vars_files:
+    # The role is not applied in this play, so its generic defaults are
+    # loaded explicitly to keep managed names in a single place.
+    - ../../../../roles/debian_base/defaults/main.yml
   tasks:
     - name: Change the timezone away from the declared value
       ansible.builtin.command:

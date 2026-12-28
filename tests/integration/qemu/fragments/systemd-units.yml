@@ -3,7 +3,7 @@
 # Keyed by: qemu_verify_units_enabled_active (list of unit names).
 # Each unit must be exactly enabled and exactly active; degraded or
 # activating states fail.
-- name: Assert managed units are enabled
+- name: Query managed unit enabled states
   ansible.builtin.command:
     argv:
       - systemctl
@@ -14,12 +14,23 @@
     label: "{{ item }}"
   register: qemu_verify_unit_enabled
   changed_when: false
-  failed_when: >-
-    (qemu_verify_unit_enabled.rc | default(1, true)) != 0
-    or (qemu_verify_unit_enabled.stdout | default('', true) | trim) != 'enabled'
+  failed_when: false
   become: true
 
-- name: Assert managed units are active
+- name: Assert managed units are enabled
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | trim == 'enabled'
+    fail_msg: >-
+      Unit '{{ item.item }}' is not enabled (rc={{ item.rc }},
+      state='{{ item.stdout | trim }}').
+  loop: "{{ qemu_verify_unit_enabled.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  become: true
+
+- name: Query managed unit active states
   ansible.builtin.command:
     argv:
       - systemctl
@@ -30,7 +41,18 @@
     label: "{{ item }}"
   register: qemu_verify_unit_active
   changed_when: false
-  failed_when: >-
-    (qemu_verify_unit_active.rc | default(1, true)) != 0
-    or (qemu_verify_unit_active.stdout | default('', true) | trim) != 'active'
+  failed_when: false
+  become: true
+
+- name: Assert managed units are active
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | trim == 'active'
+    fail_msg: >-
+      Unit '{{ item.item }}' is not active (rc={{ item.rc }},
+      state='{{ item.stdout | trim }}').
+  loop: "{{ qemu_verify_unit_active.results }}"
+  loop_control:
+    label: "{{ item.item }}"
   become: true

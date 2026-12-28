@@ -1,9 +1,9 @@
 ---
 # Reusable verification fragment: package state (GitHub issue #13).
 # Keyed by: qemu_verify_packages_present (list of package names).
-# Uses dpkg-query status abbreviations: 'ii ' means installed; anything else
+# Uses dpkg-query status abbreviations: 'ii' means installed; anything else
 # (including rc, uninstalled or half-configured) fails. Nothing is skipped.
-- name: Assert required packages are installed
+- name: Query package states
   ansible.builtin.command:
     argv:
       - dpkg-query
@@ -15,8 +15,18 @@
     label: "{{ item }}"
   register: qemu_verify_package_status
   changed_when: false
-  failed_when: >-
-    (qemu_verify_package_status.rc | default(1, true)) != 0
-    or not (qemu_verify_package_status.stdout | default('', true) | trim)
-      is match('^ii')
+  failed_when: false
+  become: true
+
+- name: Assert required packages are installed
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | trim is match('^ii')
+    fail_msg: >-
+      Package '{{ item.item }}' is not installed as expected (rc={{ item.rc }},
+      status='{{ item.stdout | trim }}').
+  loop: "{{ qemu_verify_package_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
   become: true

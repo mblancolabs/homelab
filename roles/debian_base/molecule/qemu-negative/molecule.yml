@@ -36,8 +36,9 @@ provisioner:
 
         qemu_vm_vendor_hashes:
           - /etc/systemd/journald.conf
-        # The role must fail before installing anything, so there are no
-        # installed packages to dpkg --verify here.
+        # The role must fail before creating any configuration, so there is
+        # no post-apply package verification here (the genericcloud image
+        # already contains the baseline packages).
         qemu_verify_vendor_packages: []
 
         debian_base_timezone: Etc/Nowhere

@@ -22,7 +22,7 @@
       {%- set lines = [] -%}
       {%- for result in qemu_verify_scope_results.results -%}
       {%- set _ = lines.append(result.item.label ~ ' '
-        ~ (result.stdout | hash('sha256'))) -%}
+      ~ (result.stdout | hash('sha256'))) -%}
       {%- endfor -%}
       {{ lines }}
 
@@ -32,7 +32,7 @@
       - >-
         qemu_verify_scope_now ==
         (lookup('file', molecule_ephemeral_directory ~ '/scope-evidence.txt')
-         | trim | split("\n"))
+        | from_json)
     fail_msg: >-
       Selected scope evidence changed during the apply. The tested role must
       not change SSH, storage, mount or network configuration it does not

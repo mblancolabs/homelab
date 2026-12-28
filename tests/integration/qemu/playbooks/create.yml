@@ -22,6 +22,9 @@
   become: false
 
   vars:
+    # Molecule exports the scenario name as an environment variable (it is
+    # not an inventory variable like molecule_ephemeral_directory).
+    qemu_vm_scenario_name: "{{ lookup('env', 'MOLECULE_SCENARIO_NAME') }}"
     # Per-scenario runtime directory: a subdirectory of Molecule's own
     # per-scenario ephemeral directory, which lives outside the repository.
     qemu_vm_runtime_dir: "{{ molecule_ephemeral_directory }}/qemu"
@@ -50,13 +53,13 @@
           - qemu_vm_image_sha512 is match('^[0-9a-fA-F]{128}$')
           - molecule_ephemeral_directory is defined
           - molecule_ephemeral_directory | length > 0
-          - molecule_scenario_name is defined
-          - molecule_scenario_name is match('^[a-z0-9][a-z0-9-]{0,62}$')
+          - qemu_vm_scenario_name | length > 0
+          - qemu_vm_scenario_name is match('^[a-z0-9][a-z0-9-]{0,62}$')
           - lookup('env', 'HOME') | length > 0
         fail_msg: >-
           The scenario must define qemu_vm_image_url (https), the pinned
           128-character qemu_vm_image_sha512 digest, and must run through
-          Molecule (molecule_ephemeral_directory and molecule_scenario_name
+          Molecule (molecule_ephemeral_directory and MOLECULE_SCENARIO_NAME
           are required). HOME must be set for the image cache location.
           Nothing is silently skipped.
 
@@ -81,7 +84,7 @@
           - -N
           - ""
           - -C
-          - "homelab-molecule-{{ molecule_scenario_name }} ephemeral test key"
+          - "homelab-molecule-{{ qemu_vm_scenario_name }} ephemeral test key"
           - -f
           - "{{ qemu_vm_runtime_dir }}/ssh_key"
       when: not qemu_vm_key_stat.stat.exists
@@ -114,7 +117,7 @@
           - "{{ qemu_vm_runtime_dir }}"
           - "{{ qemu_vm_runtime_dir }}/ssh_key.pub"
           - "{{ qemu_vm_guest_user }}"
-          - "{{ molecule_scenario_name }}"
+          - "{{ qemu_vm_scenario_name }}"
       changed_when: true
 
     - name: Create the boot overlay on the verified base image
@@ -147,7 +150,7 @@
           - --runtime
           - "{{ qemu_vm_runtime_dir }}"
           - --name
-          - "{{ molecule_scenario_name }}"
+          - "{{ qemu_vm_scenario_name }}"
           - --overlay
           - "{{ qemu_vm_runtime_dir }}/disk.qcow2"
           - --seed
@@ -168,12 +171,11 @@
         mode: "0600"
         content: |
           ---
-          instance:
-            - instance: "{{ molecule_scenario_name }}"
-              address: "127.0.0.1"
-              user: "{{ qemu_vm_guest_user }}"
-              port: "{{ qemu_vm_port }}"
-              identity_file: "{{ qemu_vm_runtime_dir }}/ssh_key"
+          - instance: "{{ qemu_vm_scenario_name }}"
+            address: "127.0.0.1"
+            user: "{{ qemu_vm_guest_user }}"
+            port: "{{ qemu_vm_port }}"
+            identity_file: "{{ qemu_vm_runtime_dir }}/ssh_key"
 
     - name: Wait for the guest SSH listener
       ansible.builtin.wait_for:
