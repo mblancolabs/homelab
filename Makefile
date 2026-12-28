@@ -22,6 +22,13 @@ help:
 	@echo "  make unit            Run local shell unit tests"
 	@echo "  make actionlint      Lint GitHub Actions workflows"
 	@echo "  make secret-scan     Scan full Git history with gitleaks"
+	@echo "  make integration-debian-base"
+	@echo "                       Boot a disposable QEMU/KVM guest and test"
+	@echo "                       debian_base (NOT part of make check)"
+	@echo "  make integration-debian-base-drift"
+	@echo "                       Drift-repair scenario for debian_base"
+	@echo "  make integration-debian-base-negative"
+	@echo "                       Negative timezone-preflight scenario"
 
 static-checks: $(STATIC_CHECKS)
 
@@ -48,14 +55,14 @@ ansible-syntax:
 
 ansible-lint:
 	@command -v ansible-lint >/dev/null || { echo "ERROR: ansible-lint is required"; exit 1; }
-	ansible-lint --offline playbooks roles
+	ansible-lint --offline playbooks roles tests/integration/qemu
 
 bash-syntax:
-	find scripts installation tests/unit -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+	find scripts installation tests/unit tests/integration -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
 
 shellcheck:
 	@command -v shellcheck >/dev/null || { echo "ERROR: shellcheck is required"; exit 1; }
-	find scripts installation tests/unit -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
+	find scripts installation tests/unit tests/integration -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
 
 markdown:
 	@command -v markdownlint-cli2 >/dev/null || { echo "ERROR: markdownlint-cli2 is required"; exit 1; }
@@ -71,3 +78,41 @@ actionlint:
 secret-scan:
 	@command -v gitleaks >/dev/null || { echo "ERROR: gitleaks is required"; exit 1; }
 	gitleaks git --no-banner --redact=100 .
+
+# --- Disposable VM integration tests (GitHub issues #13/#14) ----------------
+#
+# These targets boot and destroy disposable local QEMU/KVM guests. They are
+# deliberately NOT part of `make check` or `static-checks`: static
+# validation must never start a VM. Each target requires Molecule, QEMU/KVM
+# and the pinned dev requirements (pip install -r requirements-dev.txt), and
+# missing tools fail clearly instead of silently skipping.
+#
+# Adding a future role's scenario is a small additive change: one
+# roles/<role>/molecule/<scenario>/ directory plus one target below that
+# follows the same pattern (see tests/integration/qemu/README.md).
+
+integration-debian-base:
+	@command -v molecule >/dev/null 2>&1 || { echo "ERROR: molecule is required (pip install -r requirements-dev.txt)"; exit 1; }
+	@command -v qemu-system-x86_64 >/dev/null 2>&1 || { echo "ERROR: qemu-system-x86_64 is required"; exit 1; }
+	cd roles/debian_base && \
+	  MOLECULE_PROJECT_DIRECTORY=$(CURDIR) \
+	  ANSIBLE_ROLES_PATH=$(CURDIR)/roles \
+	  molecule test --scenario-name qemu --destroy=always
+
+integration-debian-base-drift:
+	@command -v molecule >/dev/null 2>&1 || { echo "ERROR: molecule is required (pip install -r requirements-dev.txt)"; exit 1; }
+	@command -v qemu-system-x86_64 >/dev/null 2>&1 || { echo "ERROR: qemu-system-x86_64 is required"; exit 1; }
+	cd roles/debian_base && \
+	  MOLECULE_PROJECT_DIRECTORY=$(CURDIR) \
+	  ANSIBLE_ROLES_PATH=$(CURDIR)/roles \
+	  molecule test --scenario-name qemu-drift --destroy=always
+
+integration-debian-base-negative:
+	@command -v molecule >/dev/null 2>&1 || { echo "ERROR: molecule is required (pip install -r requirements-dev.txt)"; exit 1; }
+	@command -v qemu-system-x86_64 >/dev/null 2>&1 || { echo "ERROR: qemu-system-x86_64 is required"; exit 1; }
+	cd roles/debian_base && \
+	  MOLECULE_PROJECT_DIRECTORY=$(CURDIR) \
+	  ANSIBLE_ROLES_PATH=$(CURDIR)/roles \
+	  molecule test --scenario-name qemu-negative --destroy=always
+
+.PHONY: integration-debian-base integration-debian-base-drift integration-debian-base-negative

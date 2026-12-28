@@ -1,0 +1,195 @@
+---
+# Role-agnostic creation step of the disposable QEMU/KVM Molecule harness
+# (GitHub issue #13). This playbook only implements generic VM mechanics;
+# every scenario-specific input (base image URL/digest, guest user, resource
+# sizes, role variables) comes from the scenario's molecule.yml inventory
+# vars. See tests/integration/qemu/README.md.
+#
+# Safety properties:
+#   - usable KVM is required before anything else happens (no silent TCG
+#     fallback);
+#   - the base image is verified against its pinned SHA-512 digest before
+#     the guest is created, and only the verified cached image is used (the
+#     guest always boots a fresh qcow2 overlay);
+#   - the NoCloud seed and the ephemeral SSH key are generated at runtime,
+#     outside Git;
+#   - all generated paths live inside the per-scenario runtime directory;
+#   - SSH is forwarded to 127.0.0.1 only, on a dynamically allocated port.
+- name: Create the disposable QEMU/KVM test guest
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    # Molecule exports the scenario name as an environment variable (it is
+    # not an inventory variable like molecule_ephemeral_directory).
+    qemu_vm_scenario_name: "{{ lookup('env', 'MOLECULE_SCENARIO_NAME') }}"
+    # Per-scenario runtime directory: a subdirectory of Molecule's own
+    # per-scenario ephemeral directory, which lives outside the repository.
+    qemu_vm_runtime_dir: "{{ molecule_ephemeral_directory }}/qemu"
+    # Ephemeral test guest identity. Not a personal or deployment value.
+    qemu_vm_guest_user: ansible-test
+    qemu_vm_memory_mib: 1024
+    qemu_vm_vcpus: 2
+    qemu_vm_disk_size: 10G
+    qemu_vm_boot_timeout: 600
+    # Shared read-only cache for verified base images (controller-local,
+    # outside the repository; never deleted by scenario destroy).
+    qemu_vm_image_cache_dir: >-
+      {{ lookup('env', 'HOME') }}/.cache/homelab-vm-tests
+    # Full controller-side path of the verified cached base image.
+    qemu_vm_image_cached_path: >-
+      {{ qemu_vm_image_cache_dir }}/{{ qemu_vm_image_url
+      | urlsplit('path') | basename }}
+
+  tasks:
+    - name: Assert required scenario inputs are present
+      ansible.builtin.assert:
+        that:
+          - qemu_vm_image_url is defined
+          - qemu_vm_image_url is match('^https://')
+          - qemu_vm_image_sha512 is defined
+          - qemu_vm_image_sha512 is match('^[0-9a-fA-F]{128}$')
+          - molecule_ephemeral_directory is defined
+          - molecule_ephemeral_directory | length > 0
+          - qemu_vm_scenario_name | length > 0
+          - qemu_vm_scenario_name is match('^[a-z0-9][a-z0-9-]{0,62}$')
+          - lookup('env', 'HOME') | length > 0
+        fail_msg: >-
+          The scenario must define qemu_vm_image_url (https), the pinned
+          128-character qemu_vm_image_sha512 digest, and must run through
+          Molecule (molecule_ephemeral_directory and MOLECULE_SCENARIO_NAME
+          are required). HOME must be set for the image cache location.
+          Nothing is silently skipped.
+
+    - name: Create the per-scenario runtime directory
+      ansible.builtin.file:
+        path: "{{ qemu_vm_runtime_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Mark the runtime directory as harness-owned
+      # The same marker vm.sh boot writes; written at creation time so a
+      # run interrupted between directory creation and boot still leaves a
+      # directory the next run's destroy is allowed to clean up. destroy
+      # refuses any directory without it.
+      ansible.builtin.copy:
+        dest: "{{ qemu_vm_runtime_dir }}/qvm-owner"
+        content: "homelab-qvm-runtime-v1\n"
+        mode: "0644"
+
+    - name: Check for an existing ephemeral SSH key
+      ansible.builtin.stat:
+        path: "{{ qemu_vm_runtime_dir }}/ssh_key"
+      register: qemu_vm_key_stat
+
+    - name: Generate the ephemeral guest SSH key
+      ansible.builtin.command:
+        argv:
+          - ssh-keygen
+          - -q
+          - -t
+          - ed25519
+          - -N
+          - ""
+          - -C
+          - "homelab-molecule-{{ qemu_vm_scenario_name }} ephemeral test key"
+          - -f
+          - "{{ qemu_vm_runtime_dir }}/ssh_key"
+      when: not qemu_vm_key_stat.stat.exists
+
+    - name: Require usable KVM before doing anything expensive
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - check-kvm
+      changed_when: false
+
+    - name: Verify and cache the pinned base image
+      # Fails before any guest exists when the digest does not match.
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - image-verify
+          - "{{ qemu_vm_image_url }}"
+          - "{{ qemu_vm_image_sha512 }}"
+          - "{{ qemu_vm_image_cached_path }}"
+      changed_when: true
+
+    - name: Build the runtime NoCloud seed ISO
+      # Grants the ephemeral test user noninteractive sudo inside the
+      # disposable guest only; unrelated to ADR-012's human path.
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - seed-iso
+          - "{{ qemu_vm_runtime_dir }}"
+          - "{{ qemu_vm_runtime_dir }}/ssh_key.pub"
+          - "{{ qemu_vm_guest_user }}"
+          - "{{ qemu_vm_scenario_name }}"
+      changed_when: true
+
+    - name: Create the boot overlay on the verified base image
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - overlay-create
+          - "{{ qemu_vm_image_cached_path }}"
+          - "{{ qemu_vm_runtime_dir }}/disk.qcow2"
+          - "{{ qemu_vm_disk_size | string }}"
+      changed_when: true
+
+    - name: Allocate a free loopback SSH port
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - alloc-port
+      register: qemu_vm_port_result
+      changed_when: false
+
+    - name: Remember the allocated SSH port
+      ansible.builtin.set_fact:
+        qemu_vm_port: "{{ qemu_vm_port_result.stdout | trim }}"
+
+    - name: Boot the guest
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - boot
+          - --runtime
+          - "{{ qemu_vm_runtime_dir }}"
+          - --name
+          - "{{ qemu_vm_scenario_name }}"
+          - --overlay
+          - "{{ qemu_vm_runtime_dir }}/disk.qcow2"
+          - --seed
+          - "{{ qemu_vm_runtime_dir }}/seed.iso"
+          - --port
+          - "{{ qemu_vm_port }}"
+          - --memory
+          - "{{ qemu_vm_memory_mib | string }}"
+          - --vcpus
+          - "{{ qemu_vm_vcpus | string }}"
+      changed_when: true
+
+    - name: Publish the Molecule instance configuration
+      # The delegated driver builds the connection inventory (address, port,
+      # user, private key) from this file.
+      ansible.builtin.copy:
+        dest: "{{ molecule_ephemeral_directory }}/instance_config.yml"
+        mode: "0600"
+        content: |
+          ---
+          - instance: "{{ qemu_vm_scenario_name }}"
+            address: "127.0.0.1"
+            user: "{{ qemu_vm_guest_user }}"
+            port: "{{ qemu_vm_port }}"
+            identity_file: "{{ qemu_vm_runtime_dir }}/ssh_key"
+
+    - name: Wait for the guest SSH listener
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ qemu_vm_port }}"
+        timeout: "{{ qemu_vm_boot_timeout }}"
+        sleep: 5

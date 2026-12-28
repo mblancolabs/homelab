@@ -1,0 +1,50 @@
+---
+# Role-agnostic destroy step of the disposable QEMU/KVM Molecule harness
+# (GitHub issue #13). Delegates the safety-critical work (owned-PID
+# verification, scoped cleanup, idempotence) to vm.sh so the behavior is
+# shared, reviewed and unit-tested once.
+#
+# Safety properties:
+#   - only the scenario's own runtime directory is touched: vm.sh requires
+#     the directory's real path to be inside this Molecule ephemeral
+#     directory (QVM_RUNTIME_BASE) and a harness ownership marker;
+#   - the recorded PID is killed only after proving it is this scenario's
+#     qemu-system process (foreign/reused PIDs are refused, never killed),
+#     and teardown is only treated as successful once the process is gone;
+#   - the destroy is idempotent (a missing runtime directory is a no-op);
+#   - the shared verified base image cache is never deleted here.
+- name: Destroy the disposable QEMU/KVM test guest
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    qemu_vm_runtime_dir: "{{ molecule_ephemeral_directory }}/qemu"
+
+  tasks:
+    - name: Assert the playbook runs inside Molecule
+      ansible.builtin.assert:
+        that:
+          - molecule_ephemeral_directory is defined
+          - molecule_ephemeral_directory | length > 0
+        fail_msg: >-
+          This playbook must run through Molecule (molecule_ephemeral_directory
+          is required). Nothing is silently skipped.
+
+    - name: Destroy the scenario-owned VM and runtime state
+      ansible.builtin.command:
+        argv:
+          - "{{ playbook_dir }}/../vm.sh"
+          - destroy
+          - "{{ qemu_vm_runtime_dir }}"
+      # The Molecule ephemeral directory is the containment base vm.sh
+      # requires before removing anything.
+      environment:
+        QVM_RUNTIME_BASE: "{{ molecule_ephemeral_directory }}"
+      changed_when: true
+
+    - name: Remove the Molecule instance configuration
+      ansible.builtin.file:
+        path: "{{ molecule_ephemeral_directory }}/instance_config.yml"
+        state: absent

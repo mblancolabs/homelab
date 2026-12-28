@@ -1,0 +1,31 @@
+---
+# Reusable verification fragment: managed file state (GitHub issue #13).
+# Keyed by: qemu_verify_files (list of mappings with path, owner, group,
+# mode). Every listed path must exist with exactly the given owner, group
+# and numeric mode.
+- name: Collect managed file states
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop: "{{ qemu_verify_files | default([], true) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: qemu_verify_file_stats
+  become: true
+
+- name: Assert managed file states
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.pw_name == item.item.owner
+      - item.stat.gr_name == item.item.group
+      - item.stat.mode == item.item.mode
+    fail_msg: >-
+      Managed path '{{ item.item.path }}' does not have the expected state
+      (owner {{ item.item.owner }}, group {{ item.item.group }}, mode
+      {{ item.item.mode }}); found owner '{{ item.stat.pw_name }}', group
+      '{{ item.stat.gr_name }}', mode '{{ item.stat.mode }}',
+      exists={{ item.stat.exists }}.
+  loop: "{{ qemu_verify_file_stats.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  become: true

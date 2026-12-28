@@ -106,6 +106,15 @@ rollback procedure is implied.
 - Disposable Debian 13 VM apply, second-apply idempotence and rollback
   (T-015) completed on 2026-12-27 with explicit human approval, per
   `docs/change-plans/debian-base-lab-integration-test.md`; evidence in
-  `tests/integration/debian-base-results.md`. An automated Molecule
-  scenario on the shared harness remains a follow-up (issues #13, #14).
+  `tests/integration/debian-base-results.md`.
+- Automated Molecule scenarios on the shared QEMU/KVM harness
+  (T-016, issues #13/#14, ADR-014): `molecule/qemu/` is this role's first
+  consumer scenario, with `molecule/qemu-drift/` (drift repair) and
+  `molecule/qemu-negative/` (invalid timezone fails before any change)
+  companions. Run via `make integration-debian-base*` only after explicit
+  approval for the first local VM run; static checks never start a VM.
+  T-016 passed on 2026-12-28 with approval; evidence in
+  `tests/integration/debian-base-molecule-results.md`. Note: the Debian 13
+  genericcloud image already contains this role's baseline packages, so
+  package installation was not exercised by the automated scenario.
 - No physical acceptance is claimed by this role.

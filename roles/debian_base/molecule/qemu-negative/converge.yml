@@ -1,0 +1,48 @@
+---
+# Converge for the negative scenario: attempts the role with the invalid
+# (but well-formed) scenario timezone, catches the expected failure, and
+# lets the run continue to verify.yml, which proves the failure happened
+# before any host-changing task.
+- name: Attempt debian_base with an invalid timezone
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Attempt the role and rescue the expected preflight failure
+      # ignore_errors cannot cascade into included tasks, so a block/rescue
+      # is required to catch the role's own assert failure.
+      block:
+        - name: Apply the debian_base role (expected to fail)
+          ansible.builtin.include_role:
+            name: debian_base
+      rescue:
+        - name: Assert the failure was the timezone preflight
+          # Any failure must not satisfy this scenario: only the role's
+          # "configured timezone exists" preflight task, with its reviewed
+          # message, proves the rejection happened before any change.
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name ==
+                'Assert the configured timezone exists on this host'
+              - >-
+                "debian_base_timezone '" ~ debian_base_timezone ~
+                "' does not resolve to a regular file under
+                /usr/share/zoneinfo" in (ansible_failed_result.msg | string)
+            fail_msg: >-
+              The role failed in a task other than the timezone preflight
+              ('{{ ansible_failed_task.name | default('unknown', true) }}'),
+              which would not prove that preflight rejects invalid
+              timezones before any change. Failure message:
+              {{ ansible_failed_result.msg | default('unknown', true) }}.
+
+        - name: Record the expected preflight failure
+          ansible.builtin.set_fact:
+            debian_base_negative_failed: true
+
+    - name: Assert the role failed as required
+      ansible.builtin.assert:
+        that:
+          - debian_base_negative_failed | default(false, true) | bool
+        fail_msg: >-
+          debian_base unexpectedly succeeded with the nonexistent timezone
+          '{{ debian_base_timezone }}'; the preflight must reject it.

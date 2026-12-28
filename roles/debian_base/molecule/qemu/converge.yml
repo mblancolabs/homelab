@@ -1,0 +1,79 @@
+---
+# Converge playbook for the debian_base QEMU scenario. Runs the role against
+# the disposable guest, and records two run-wide invariants for the
+# verifier:
+#
+#   - the guest boot ID before the first apply (the role must never reboot);
+#   - the journald main PID after the first apply (Molecule's idempotence
+#     step re-runs this playbook; comparing the recorded PID in verify.yml
+#     proves the no-op second apply did not restart journald).
+#
+# Both markers are written once into Molecule's per-scenario ephemeral
+# directory (outside Git) and are skipped on later converges so the run
+# stays idempotent.
+- name: Converge debian_base on the disposable guest
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Record the guest boot ID before the first apply
+      ansible.builtin.command:
+        argv:
+          - cat
+          - /proc/sys/kernel/random/boot_id
+      changed_when: false
+      register: debian_base_boot_id_before
+
+    - name: Check for the pre-apply marker
+      ansible.builtin.stat:
+        path: "{{ molecule_ephemeral_directory }}/first-apply.txt"
+      delegate_to: localhost
+      become: false
+      register: debian_base_first_apply_marker
+
+    - name: Persist the pre-apply boot ID on the controller
+      ansible.builtin.copy:
+        dest: "{{ molecule_ephemeral_directory }}/first-apply.txt"
+        mode: "0600"
+        content: |
+          boot_id={{ debian_base_boot_id_before.stdout | trim }}
+      when: not debian_base_first_apply_marker.stat.exists
+      delegate_to: localhost
+      become: false
+
+    - name: Apply the debian_base role
+      ansible.builtin.include_role:
+        name: debian_base
+
+- name: Record the post-apply journald identity
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check for the post-apply marker
+      ansible.builtin.stat:
+        path: "{{ molecule_ephemeral_directory }}/journald-pid.txt"
+      delegate_to: localhost
+      become: false
+      register: debian_base_journald_marker
+
+    - name: Record the journald main PID after the first apply
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - systemd-journald
+          - --property=MainPID
+          - --value
+      changed_when: false
+      become: true
+      register: debian_base_journald_pid
+
+    - name: Persist the post-apply journald PID on the controller
+      ansible.builtin.copy:
+        dest: "{{ molecule_ephemeral_directory }}/journald-pid.txt"
+        mode: "0600"
+        content: |
+          journald_main_pid={{ debian_base_journald_pid.stdout | trim }}
+      when: not debian_base_journald_marker.stat.exists
+      delegate_to: localhost
+      become: false

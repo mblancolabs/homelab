@@ -3,3 +3,9 @@ exclude_paths:
   - .github/
   - docs/
   - tests/fixtures/
+# Task-file fragments (included via include_tasks) that live outside the
+# conventional tasks/ directories must be declared explicitly, or they are
+# skipped or misread as playbooks by the syntax check.
+kinds:
+  - tasks: tests/integration/qemu/fragments/*.yml
+  - tasks: roles/**/molecule/**/assert-*.yml

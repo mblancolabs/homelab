@@ -1,0 +1,181 @@
+---
+# Role-specific state assertions for debian_base (ADR-013). Included by the
+# qemu and qemu-drift scenario verifiers; runs on the guest with facts
+# gathered. Scenario-agnostic pieces (OS identity, packages, units, files,
+# vendor integrity, scope evidence) live in the shared harness fragments.
+- name: Read the effective timezone
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - show
+      - --property=Timezone
+      - --value
+  changed_when: false
+  register: debian_base_effective_timezone
+
+- name: Assert the configured timezone is effective
+  ansible.builtin.assert:
+    that:
+      - debian_base_effective_timezone.stdout | trim == debian_base_timezone
+    fail_msg: >-
+      The effective guest timezone
+      '{{ debian_base_effective_timezone.stdout | trim }}' does not match the
+      configured debian_base_timezone '{{ debian_base_timezone }}'.
+
+- name: Wait for actual NTP synchronization (bounded)
+  # No passing skips: the until loop retries within a bounded window and the
+  # task fails if synchronization is not reached.
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - show
+      - --property=NTPSynchronized
+      - --value
+  changed_when: false
+  register: debian_base_ntp
+  until: debian_base_ntp.stdout | trim == 'yes'
+  retries: 30
+  delay: 10
+
+- name: Assert NTP synchronization succeeded
+  ansible.builtin.assert:
+    that:
+      - debian_base_ntp.attempts is defined
+      - debian_base_ntp.stdout | trim == 'yes'
+    fail_msg: >-
+      The guest did not reach NTP synchronization within the bounded
+      timeout ({{ debian_base_ntp.attempts | default(0) }} attempts).
+
+- name: Read the effective journald configuration
+  ansible.builtin.command:
+    argv:
+      - systemd-analyze
+      - cat-config
+      - systemd/journald.conf
+  changed_when: false
+  become: true
+  register: debian_base_journald_effective
+
+- name: Assert persistent size-bounded journald configuration
+  ansible.builtin.assert:
+    that:
+      - "'Storage=persistent' in (debian_base_journald_effective.stdout | trim)"
+      - >-
+        ('SystemMaxUse=' ~ (debian_base_journald_system_max_use | string))
+        in (debian_base_journald_effective.stdout | trim)
+    fail_msg: >-
+      The effective journald configuration does not enable persistent,
+      size-bounded storage with SystemMaxUse={{
+        debian_base_journald_system_max_use }}.
+
+- name: Read the effective APT configuration
+  ansible.builtin.command:
+    argv:
+      - apt-config
+      - dump
+  changed_when: false
+  become: true
+  register: debian_base_apt_dump
+
+- name: Normalize the effective APT configuration checks
+  ansible.builtin.set_fact:
+    debian_base_apt_checks: >-
+      {{ debian_base_apt_dump.stdout | trim }}
+
+- name: Assert APT periodic updates and unattended upgrades are enabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_apt_checks is
+        search('(?m)^APT::Periodic::Update-Package-Lists "1";$')
+      - >-
+        debian_base_apt_checks is
+        search('(?m)^APT::Periodic::Unattended-Upgrade "1";$')
+    fail_msg: >-
+      The effective APT configuration does not enable periodic updates and
+      unattended upgrades.
+
+- name: Assert automatic reboot and implicit package removal are disabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_apt_checks is
+        search('(?m)^Unattended-Upgrade::Automatic-Reboot "false";$')
+      - >-
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Automatic-Reboot-WithUsers "false";$')
+      - >-
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-Unused-Dependencies "false";$')
+      - >-
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-New-Unused-Dependencies "false";$')
+      - >-
+        debian_base_apt_checks is search(
+          '(?m)^Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";$')
+    fail_msg: >-
+      The effective unattended-upgrades configuration does not force
+      automatic reboot off and implicit package removal off.
+
+- name: Record the reviewed unattended-upgrade origin patterns
+  ansible.builtin.set_fact:
+    # The exact patterns the role's managed APT drop-in writes (mirroring
+    # the reviewed debian_base template); compared verbatim below.
+    debian_base_origins_expected:
+      - 'origin=Debian,codename=${distro_codename},label=Debian-Security'
+      - 'origin=Debian,codename=${distro_codename}-security,label=Debian-Security'
+
+- name: Record the effective origins key
+  ansible.builtin.set_fact:
+    debian_base_origins_key: 'Unattended-Upgrade::Origins-Pattern::'
+
+- name: Extract the effective unattended-upgrade origin patterns
+  ansible.builtin.set_fact:
+    debian_base_origins_effective: >-
+      {{ debian_base_apt_checks
+      | regex_findall('(?m)^' ~ debian_base_origins_key ~
+      ' "([^"]*)";$') }}
+
+- name: Assert the exact reviewed security-only origin patterns
+  # Exact whole-value comparison: missing, extra, duplicated or differently
+  # written origins (including any wrong-pattern entry that merely contains
+  # a 'Debian-Security' substring) are rejected.
+  ansible.builtin.assert:
+    that:
+      - debian_base_origins_effective | length == 2
+      - debian_base_origins_effective | sort
+        == debian_base_origins_expected | sort
+    fail_msg: >-
+      The effective unattended-upgrade origins do not exactly match the two
+      reviewed Debian security patterns; missing, extra, duplicated or
+      differently written origins are rejected. Found:
+      {{ debian_base_origins_effective | to_json }}.
+
+- name: Query firewall tooling packages
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - -f=${db:Status-Abbrev}
+      - "{{ item }}"
+  loop:
+    - nftables
+    - ufw
+    - firewalld
+  loop_control:
+    label: "{{ item }}"
+  register: debian_base_firewall_query
+  changed_when: false
+  failed_when: false
+
+- name: Assert no firewall tooling was introduced
+  ansible.builtin.assert:
+    that:
+      - not (item.stdout | trim is match('^ii'))
+    fail_msg: >-
+      Firewall tooling package '{{ item.item }}' is installed
+      (status '{{ item.stdout | trim }}'), but the baseline must not
+      introduce any firewall configuration or tooling.
+  loop: "{{ debian_base_firewall_query.results }}"
+  loop_control:
+    label: "{{ item.item }}"

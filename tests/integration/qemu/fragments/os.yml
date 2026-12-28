@@ -1,0 +1,21 @@
+---
+# Reusable verification fragment: detected OS identity (GitHub issue #13).
+# Keyed by variables so each OS backend's scenario keeps its own values:
+#   qemu_verify_os_distribution (default: Debian)
+#   qemu_verify_os_major_version (default: "13")
+- name: Assert the detected OS identity
+  ansible.builtin.assert:
+    that:
+      - >-
+        ansible_facts['distribution'] | default('unknown', true) ==
+        (qemu_verify_os_distribution | default('Debian'))
+      - >-
+        ansible_facts['distribution_major_version'] | default('unknown', true)
+        | string == (qemu_verify_os_major_version | default('13') | string)
+    fail_msg: >-
+      The guest does not report the expected OS
+      ({{ qemu_verify_os_distribution | default('Debian') }}
+      {{ qemu_verify_os_major_version | default('13') }}); detected
+      '{{ ansible_facts['distribution'] | default('unknown', true) }}'
+      '{{ ansible_facts['distribution_major_version']
+      | default('unknown', true) }}'.

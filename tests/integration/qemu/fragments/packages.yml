@@ -1,0 +1,76 @@
+---
+# Reusable verification fragment: package state (GitHub issue #13).
+# Keyed by: qemu_verify_packages_present (list of package names) and the
+# optional explicit removal allowlist qemu_verify_packages_removals_allowed.
+# Uses dpkg-query status abbreviations: 'ii' means installed; anything else
+# (including rc, uninstalled or half-configured) fails. Nothing is skipped.
+# Requires a prepare run that recorded
+# {{ molecule_ephemeral_directory }}/installed-packages.txt.
+- name: Query package states
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - -f=${db:Status-Abbrev}
+      - "{{ item }}"
+  loop: "{{ qemu_verify_packages_present | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: qemu_verify_package_status
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Assert required packages are installed
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.stdout | trim is match('^ii')
+    fail_msg: >-
+      Package '{{ item.item }}' is not installed as expected (rc={{ item.rc }},
+      status='{{ item.stdout | trim }}').
+  loop: "{{ qemu_verify_package_status.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  become: true
+
+# Issue #13 requires proving that no package present before the apply was
+# unexpectedly removed. prepare.yml recorded the full installed package set
+# before the apply; compare it against the set after the apply and permit
+# only removals the scenario explicitly declared in
+# qemu_verify_packages_removals_allowed.
+- name: List installed packages after the apply
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - '-f=${db:Status-Abbrev} ${Package}\n'
+  register: qemu_verify_installed_after
+  changed_when: false
+  become: true
+
+- name: Compute the packages removed since the pre-apply capture
+  ansible.builtin.set_fact:
+    qemu_verify_packages_removed: >-
+      {{ lookup('file', molecule_ephemeral_directory ~
+      '/installed-packages.txt') | from_json
+      | difference(qemu_verify_installed_after.stdout_lines
+      | select('match', '^ii ')
+      | map('regex_replace', '^ii +', '')
+      | list) }}
+
+- name: Assert no package was removed without explicit scenario opt-in
+  ansible.builtin.assert:
+    that:
+      - >-
+        qemu_verify_packages_removed
+        | difference(qemu_verify_packages_removals_allowed | default([], true))
+        | length == 0
+    fail_msg: >-
+      Package(s) present before the apply were removed during it although
+      the scenario did not allow them (qemu_verify_packages_removals_allowed):
+      {{ qemu_verify_packages_removed
+      | difference(qemu_verify_packages_removals_allowed | default([], true))
+      | join(', ') }}. The tested role must never remove, autoremove or
+      purge packages implicitly.
+  become: true
