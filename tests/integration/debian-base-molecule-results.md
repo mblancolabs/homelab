@@ -1,11 +1,11 @@
 # T-016: debian_base automated Molecule/QEMU/KVM scenario results
 
-- Status: Passed (first approved local VM run)
+- Status: Passed (first approved local VM run; re-run after PR review fixes)
 - Date: 2026-12-28
 - Related: GitHub issues #13, #3, #14; ADR-013, ADR-014;
   `tests/integration/qemu/README.md`
-- Code under test: `feat/13-molecule-qemu-test-harness` at a2e9b21
-  (`roles/debian_base` unchanged by this work)
+- Code under test: `feat/13-molecule-qemu-test-harness` at b1cef5d (includes
+  the PR #18 review fixes; `roles/debian_base` unchanged by this work)
 
 ## Approval
 
@@ -49,10 +49,12 @@ make check                       # pass: yaml, ansible-syntax, ansible-lint,
                                  # actionlint, secret-scan
 ```
 
-The `unit` target includes `tests/unit/test-qemu-lifecycle.sh` (45
-localhost-only cases with mocked commands: digest-mismatch refusal, KVM
-required, path containment, scoped idempotent destroy, foreign/reused-PID
-refusal, symlink safety, `make -n check` never mentions Molecule/QEMU).
+The `unit` target includes `tests/unit/test-qemu-lifecycle.sh` (69 passing
+localhost-only checks with mocked commands and a fake `/proc`: digest
+mismatch refusal, KVM required, path containment, runtime-base and
+ownership-marker refusals, scoped idempotent destroy, foreign/reused-PID
+refusal, SIGTERM-failure and SIGTERM-race teardown handling, symlink
+safety, `make -n check` never mentions Molecule/QEMU).
 
 Approved local VM runs (each command boots one guest and destroys it,
 including on failure via `molecule --destroy=always`):
@@ -68,11 +70,14 @@ make integration-debian-base-negative    # exit 0
 Sequence: destroy (no-op) -> create -> prepare -> converge -> idempotence ->
 verify -> destroy. All actions successful; guest destroyed at the end.
 
-- Create: image digest verified, NoCloud seed built, overlay created, guest
-  booted with KVM, SSH waited for on the loopback forward.
-- Prepare: SSH connectivity, `python3` present, pre-apply vendor hashes and
-  scope evidence (sshd config and effective `sshd -T`, `lsblk`, `findmnt /`,
-  `ip -brief address`, `ip route`) recorded.
+- Create: image digest verified, runtime directory marked harness-owned,
+  NoCloud seed built, overlay created, guest booted with KVM, SSH waited
+  for on the loopback forward.
+- Prepare: SSH connectivity, `python3` present, pre-apply evidence
+  recorded: vendor hashes, `dpkg --verify` output for
+  `unattended-upgrades` and `systemd`, the full installed package set,
+  and scope evidence (sshd config and effective `sshd -T`, `lsblk`,
+  `findmnt /`, `ip -brief address`, `ip route`).
 - Converge (first apply): `ok=31 changed=6 failed=0 skipped=2`. Changed
   tasks: journald drop-in directory, journald drop-in (plus the one
   journald restart handler), managed unattended-upgrades configuration,
@@ -82,31 +87,37 @@ verify -> destroy. All actions successful; guest destroyed at the end.
   change.
 - Idempotence (second apply): `ok=28 changed=0 failed=0`; Molecule reported
   the idempotence step successful.
-- Verify: 44 tasks, `changed=0 failed=0`. All assertions passed:
+- Verify: 51 tasks, `changed=0 failed=0`. All assertions passed:
   - Debian 13 detected;
   - effective timezone equals the configured `Etc/UTC`;
   - `NTPSynchronized=yes` reached within the bounded retry window;
   - `systemd-timesyncd`, `unattended-upgrades.service`, `apt-daily.timer`
     and `apt-daily-upgrade.timer` enabled and active;
   - baseline packages present; must-remain packages present;
+  - the installed package set after the apply differs from the pre-apply
+    capture by zero packages (no removals at all, against an empty
+    explicit-removal allowlist);
   - `/var/log/journal` (root:systemd-journal, 2755), both managed drop-ins
     present with root:root 0644;
   - effective journald config: `Storage=persistent`, `SystemMaxUse=256M`;
   - effective APT config: `Update-Package-Lists "1"`,
-    `Unattended-Upgrade "1"`, exactly two origins, both Debian security
-    patterns, no base-suite origin, `Automatic-Reboot "false"`,
+    `Unattended-Upgrade "1"`, the full flattened
+    `Unattended-Upgrade::Origins-Pattern` values exactly equal to the two
+    reviewed Debian security patterns (missing, extra, duplicated or
+    differently written origins would fail), `Automatic-Reboot "false"`,
     `Automatic-Reboot-WithUsers "false"`, `Remove-Unused-Dependencies
     "false"`, `Remove-New-Unused-Dependencies "false"`,
     `Remove-Unused-Kernel-Packages "false"`;
-  - vendor-managed files unchanged (`dpkg --verify` clean for
-    `unattended-upgrades` and `systemd`; `/etc/systemd/journald.conf`
-    hash unchanged);
+  - vendor-managed files unchanged: `dpkg --verify` output (rc and stdout)
+    for `unattended-upgrades` and `systemd` byte-identical pre/post apply
+    and `/etc/systemd/journald.conf` hash unchanged;
   - scope evidence byte-identical before/after (no SSH, storage, mount or
     network change); `nftables`, `ufw` and `firewalld` not installed;
   - guest boot ID unchanged across the whole run (no reboot);
   - journald main PID unchanged after the no-op idempotence apply (no
     restart).
-- Destroy: successful; no QEMU processes remained afterwards.
+- Destroy: successful (ownership marker and runtime-base containment
+  proven); no QEMU processes remained afterwards.
 
 ## Results (drift-repair scenario, `make integration-debian-base-drift`)
 
@@ -116,21 +127,27 @@ verify -> destroy. All actions successful; guest destroyed at the end.
   (`ok=5 changed=5`): timezone set to another valid zone, both managed
   drop-ins removed, `systemd-timesyncd` and both APT timers disabled and
   stopped.
-- Verify re-applied the role (`ok=63 changed=6`) and all assertions passed:
+- Verify re-applied the role (`ok=70 changed=0`) and all assertions passed:
   timezone restored to `Etc/UTC`, units re-enabled and active, both
-  drop-ins recreated, vendor files still untouched, scope evidence still
+  drop-ins recreated, installed package set unchanged, vendor files and
+  `dpkg --verify` results still identical, scope evidence still
   byte-identical.
 
 ## Results (negative scenario, `make integration-debian-base-negative`)
 
 - Converge attempted the role with the well-formed but nonexistent timezone
-  `Etc/Nowhere`; the role's preflight failed exactly as designed
-  ("does not resolve to a regular file under /usr/share/zoneinfo") and the
-  failure was rescued by the scenario (`rescued=1`, `changed=0` in that
-  play).
+  `Etc/Nowhere`; the role's preflight failed exactly as designed and the
+  rescue asserted the failure in the exact expected task
+  ("Assert the configured timezone exists on this host") with the exact
+  reviewed message ("does not resolve to a regular file under
+  /usr/share/zoneinfo"), so no other failure could satisfy the scenario
+  (`rescued=1`, `changed=0` in that play).
 - Verify proved the failure happened before any change: timezone not set to
   the invalid value, no managed drop-in or drop-in directory created, and
   vendor hashes plus scope evidence identical to the pre-apply capture.
+  The two skipped tasks are the vendor `dpkg --verify` comparison, which
+  the scenario declares with an empty vendor-package list (the package
+  proof for the negative case is that nothing changed at all).
 
 ## Iterations during the approved window
 
@@ -157,15 +174,56 @@ each fixed and re-run to the passing state recorded above:
   `homelab-test-qemu` process. Subsequent runs always ended with a clean
   destroy.
 
+## Review fixes and re-run (PR #18)
+
+The repository-owner review of PR #18 raised two P1 and four P2 findings,
+all fixed in commit b1cef5d and validated by a fresh full re-run of all
+three scenarios (same commands as above, all exit 0, guests destroyed, no
+leftover QEMU processes):
+
+- [P1] `vm.sh destroy` could recursively delete an arbitrary directory
+  when given one without a `qemu.pid`. Destroy now requires
+  `QVM_RUNTIME_BASE` (set by destroy.yml to Molecule's ephemeral
+  directory), canonical `realpath` containment within it, a proper
+  subdirectory, and the harness ownership marker written at runtime
+  directory creation (and idempotently by `qvm boot`). Unmarked, foreign,
+  symlinked or outside-base directories are refused, never removed, and a
+  missing base fails closed.
+- [P1] A failed `SIGTERM` was treated as successful teardown. Teardown now
+  succeeds only once the process is confirmed gone; a failed signal
+  preserves the runtime state and fails the destroy (benign races are
+  detected by re-checking liveness). Unit-tested with a kill seam
+  (`QVM_KILL_BIN`), including the failure and exit-race paths.
+- [P2] The negative scenario accepted any role failure. The rescue now
+  asserts the exact failed task name and the exact reviewed message, and
+  the scenario captures and compares scope evidence like the positive
+  ones.
+- [P2] `qemu_verify_vendor_packages` was declared but never executed. The
+  harness now records pre-apply `dpkg --verify` output per vendor package
+  in prepare and proves it unchanged post-apply (comparison-based, so
+  pre-existing installer-written conffile states are not false positives).
+- [P2] Unexpected package removals were only statically allowlisted. The
+  harness now captures the full installed package set in prepare and
+  proves post-apply that nothing was removed except packages the scenario
+  explicitly allowed.
+- [P2] APT origin assertions only counted `Debian-Security` substrings.
+  They now compare the complete flattened `Origins-Pattern` values against
+  the two exact reviewed patterns.
+
+An accidental duplicated assertion block in the negative verifier was also
+removed. `roles/debian_base` tasks, handlers, defaults and templates were
+not changed by any of these fixes.
+
 ## Limits
 
 - Disposable-VM lab integration only. This is not production readiness,
   physical acceptance, or proof of an actual security-update transaction.
 - The genericcloud image already contains the role's baseline packages, so
   the first apply did not exercise the package-install code path; the
-  "packages installed" and "nothing unexpectedly removed" assertions were
-  still validated. A truly package-less base image (for example a minimal
-  netinstall-based image) would be needed to exercise installation.
+  "packages installed", "nothing unexpectedly removed" and vendor
+  `dpkg --verify` comparisons were still validated. A truly package-less
+  base image (for example a minimal netinstall-based image) would be needed
+  to exercise installation.
 - `podman_base` was not applied; its harness scenario is a follow-up issue.
 - The manual T-015 evidence under #3 remains the human-approved record for
   the private lab inventory; this automated harness does not replace it.
