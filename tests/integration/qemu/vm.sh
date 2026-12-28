@@ -43,6 +43,10 @@ QVM_PROC_BASE="${QVM_PROC_BASE:-/proc}"
 QVM_ISO_TOOL="${QVM_ISO_TOOL:-}"
 # Kill command (unit-test seam; the default is the shell builtin).
 QVM_KILL_BIN="${QVM_KILL_BIN:-kill}"
+# Stop wait-loop tuning (unit-test seams; production defaults unchanged).
+QVM_STOP_TERM_WAIT_STEPS="${QVM_STOP_TERM_WAIT_STEPS:-20}"
+QVM_STOP_KILL_WAIT_STEPS="${QVM_STOP_KILL_WAIT_STEPS:-10}"
+QVM_STOP_SLEEP="${QVM_STOP_SLEEP:-0.5}"
 # Marker proving a runtime directory was created by this harness. 'qvm
 # boot' writes it; 'qvm destroy' refuses any directory without it.
 QVM_OWNER_MARKER="homelab-qvm-runtime-v1"
@@ -427,9 +431,11 @@ cmd_boot() {
 # patterns; only the exact recorded PID, and only after ownership proof.
 # A failed signal is never treated as success: teardown succeeds only once
 # the process is confirmed gone, so the caller never deletes runtime state
-# behind a still-running VM.
+# behind a still-running VM. Ownership is revalidated immediately before
+# the SIGKILL fallback: the PID may have exited and been reused during the
+# SIGTERM wait, and a reused PID is never signaled.
 qvm_stop_pid() {
-	local pid="$1"
+	local pid="$1" runtime="$2"
 	if ! qvm_pid_alive "$pid"; then
 		return 0
 	fi
@@ -443,14 +449,22 @@ qvm_stop_pid() {
 		fi
 		return 0
 	fi
-	for _ in {1..20}; do
+	local step=0
+	while [ "$step" -lt "$QVM_STOP_TERM_WAIT_STEPS" ]; do
 		qvm_pid_alive "$pid" || return 0
-		sleep 0.5
+		sleep "$QVM_STOP_SLEEP"
+		step=$((step + 1))
 	done
+	if ! qvm_pid_owned_by_scenario "$pid" "$runtime"; then
+		qvm_log "recorded PID ${pid} changed identity during the SIGTERM wait (reused or foreign process); refusing to send SIGKILL"
+		return 1
+	fi
 	"$QVM_KILL_BIN" -KILL "$pid" 2>/dev/null || true
-	for _ in {1..10}; do
+	step=0
+	while [ "$step" -lt "$QVM_STOP_KILL_WAIT_STEPS" ]; do
 		qvm_pid_alive "$pid" || return 0
-		sleep 0.5
+		sleep "$QVM_STOP_SLEEP"
+		step=$((step + 1))
 	done
 	qvm_log "process ${pid} did not terminate after SIGTERM and SIGKILL"
 	return 1
@@ -506,7 +520,7 @@ cmd_destroy() {
 			if ! qvm_pid_owned_by_scenario "$pid" "$runtime"; then
 				qvm_die "refusing to destroy '${runtime}': recorded PID ${pid} is not this scenario's qemu process (foreign or reused PID); investigate '${pidfile}' manually"
 			fi
-			qvm_stop_pid "$pid" ||
+			qvm_stop_pid "$pid" "$runtime" ||
 				qvm_die "the VM process ${pid} did not terminate; runtime state in '${runtime}' is left intact"
 			qvm_log "stopped VM process ${pid}"
 		else

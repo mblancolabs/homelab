@@ -127,11 +127,11 @@ verify -> destroy. All actions successful; guest destroyed at the end.
   (`ok=5 changed=5`): timezone set to another valid zone, both managed
   drop-ins removed, `systemd-timesyncd` and both APT timers disabled and
   stopped.
-- Verify re-applied the role (`ok=70 changed=0`) and all assertions passed:
-  timezone restored to `Etc/UTC`, units re-enabled and active, both
-  drop-ins recreated, installed package set unchanged, vendor files and
-  `dpkg --verify` results still identical, scope evidence still
-  byte-identical.
+- Verify re-applied the role (`ok=70 changed=6`, the repair changes) and
+  all assertions passed: timezone restored to `Etc/UTC`, units re-enabled
+  and active, both drop-ins recreated, installed package set unchanged,
+  vendor files and `dpkg --verify` results still identical, scope evidence
+  still byte-identical.
 
 ## Results (negative scenario, `make integration-debian-base-negative`)
 

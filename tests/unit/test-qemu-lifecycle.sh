@@ -97,6 +97,24 @@ exit 1
 MOCK
 chmod +x "${mockdir}/mockkill-race"
 
+# Mock kill variant that records every signal and, on SIGTERM, replaces the
+# fake process identity with an unrelated binary while keeping it alive:
+# simulates the process exiting during the SIGTERM wait and its PID being
+# reused by a foreign process.
+cat >"${mockdir}/mockkill-reuse" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+signal="$1"
+pid="$2"
+printf '%s %s\n' "$signal" "$pid" >>"${QVM_MOCK_KILL_LOG:?}"
+if [ "$signal" = "-TERM" ] && [ -n "${MOCK_KILL_REUSE:-}" ]; then
+  mkdir -p "${QVM_PROC_BASE:?}/${pid}"
+  printf 'sleep\060\0' >"${QVM_PROC_BASE:?}/${pid}/cmdline"
+fi
+exit 0
+MOCK
+chmod +x "${mockdir}/mockkill-reuse"
+
 run_case() {
   local label="$1" expect="$2"
   shift 2
@@ -288,6 +306,28 @@ run_case "SIGTERM race with an already-exiting process still succeeds" pass \
   env QVM_PROC_BASE="${tmp}/fakeproc" QVM_KILL_BIN="${mockdir}/mockkill-race" \
   QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
 assert_file_absent "${RUNTIME}" "the raced teardown cleaned the runtime directory"
+
+# A PID reused by an unrelated process during the SIGTERM wait is never
+# signaled again: destroy refuses instead of sending the SIGKILL fallback.
+mkdir -p "${RUNTIME}" "${tmp}/fakeproc/4242"
+printf 'qemu-system-x86_64\0-drive\0file=%s/disk.qcow2,if=virtio\0' \
+  "${RUNTIME}" >"${tmp}/fakeproc/4242/cmdline"
+mark_runtime "${RUNTIME}"
+printf '4242\n' >"${RUNTIME}/qemu.pid"
+: >"${tmp}/kill.log"
+run_case "PID reused during the SIGTERM wait is refused, not SIGKILLed" fail \
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_KILL_BIN="${mockdir}/mockkill-reuse" \
+  QVM_MOCK_KILL_LOG="${tmp}/kill.log" MOCK_KILL_REUSE=1 \
+  QVM_STOP_TERM_WAIT_STEPS=1 QVM_STOP_SLEEP=0 QVM_RUNTIME_BASE="${QVM_BASE}" \
+  "${VM_SH}" destroy "${RUNTIME}"
+assert_file_present "${RUNTIME}/qemu.pid" \
+  "a reused PID keeps its runtime state intact"
+if grep -q "KILL" "${tmp}/kill.log"; then
+  echo "FAIL: SIGKILL was sent to a reused (foreign) PID" >&2
+  cat "${tmp}/kill.log" >&2
+  exit 1
+fi
+echo "ok: the SIGKILL fallback is gated on revalidated ownership"
 
 # A reused PID running an unrelated binary must be refused.
 mkdir -p "${RUNTIME}" "${tmp}/fakeproc/4243"
