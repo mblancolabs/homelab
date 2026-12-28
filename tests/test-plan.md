@@ -69,7 +69,10 @@ Environments and conditions:
   [`integration/debian-base-results.md`](integration/debian-base-results.md).
   T-015 remains the human-approved evidence trail for the private lab
   inventory and is not replaced by T-016.
-- T-016 (automated disposable QEMU/KVM scenario): the shared harness and the
-  `debian_base` scenarios are implemented (issue #13, ADR-014); the first
-  local VM run is pending explicit human approval. Sanitized evidence will be
-  recorded under `tests/integration/` once the run is approved and executed.
+- T-016 (automated disposable QEMU/KVM scenario): passed on 2026-12-28 with
+  explicit approval for the first local VM run. Evidence:
+  [`integration/debian-base-molecule-results.md`](integration/debian-base-molecule-results.md).
+  Covers the main `debian_base` scenario (first apply, idempotence with
+  `changed=0`, full state verification, scoped destroy), the drift-repair
+  scenario and the negative timezone scenario. T-015 remains the
+  human-approved record for the private lab inventory.

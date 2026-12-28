@@ -18,7 +18,7 @@ decisions.
 | ADR-011 | Lab baseline scope | Accepted for lab only |
 | ADR-012 | SSH bootstrap and admin | Accepted; revised T-013 completed |
 | ADR-013 | Debian baseline and OS support | Implemented; lab validated |
-| ADR-014 | Disposable QEMU/KVM harness | Accepted; VM run pending approval |
+| ADR-014 | Disposable QEMU/KVM harness | Accepted; T-016 passed |
 
 Status notes and next actions:
 

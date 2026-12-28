@@ -137,6 +137,8 @@ Only role-specific files plus one small additive Make target are needed:
 
 Each run boots one disposable guest and destroys it (including on failure,
 via `molecule --destroy=always`). Runtime state lives outside the repository.
+The recorded debian_base run results (T-016) are in
+[`../debian-base-molecule-results.md`](../debian-base-molecule-results.md).
 
 ## Limits
 

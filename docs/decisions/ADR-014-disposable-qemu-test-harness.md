@@ -1,6 +1,7 @@
 # ADR-014: Disposable local QEMU/KVM integration-test harness
 
-- Status: Accepted (implementation and local static/unit validation)
+- Status: Accepted; implemented, harness unit-tested, and the debian_base
+  scenarios passed on the first approved local VM run (2026-12-28)
 - Date: 2026-12-28
 - Owners: Project maintainers
 - Related: ADR-011, ADR-012, ADR-013, GitHub issues #13, #3, #14
@@ -167,6 +168,7 @@ virtualization, runner trust, time), and CI integration is a separate decision
 - This ADR authorizes the harness implementation, documentation and local
   static/unit validation only.
 - The first host-changing local VM run (any `make integration-*` or Molecule
-  create/converge/verify command) requires explicit human approval before it
-  is executed.
+  create/converge/verify command) required and received explicit human
+  approval before execution; the passing debian_base runs are recorded in
+  `tests/integration/debian-base-molecule-results.md` (T-016).
 - CI wiring (issue #14) requires a separately reviewed decision.

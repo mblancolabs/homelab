@@ -113,4 +113,8 @@ rollback procedure is implied.
   `molecule/qemu-negative/` (invalid timezone fails before any change)
   companions. Run via `make integration-debian-base*` only after explicit
   approval for the first local VM run; static checks never start a VM.
+  T-016 passed on 2026-12-28 with approval; evidence in
+  `tests/integration/debian-base-molecule-results.md`. Note: the Debian 13
+  genericcloud image already contains this role's baseline packages, so
+  package installation was not exercised by the automated scenario.
 - No physical acceptance is claimed by this role.
