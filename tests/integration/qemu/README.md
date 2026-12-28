@@ -143,12 +143,49 @@ Only role-specific files plus one small additive Make target are needed:
    `make integration-<role>` target only with explicit human approval, and
    record sanitized evidence under `tests/integration/`.
 
+## Hosted CI (issue #14)
+
+The main `qemu` scenario also runs in GitHub Actions on disposable
+GitHub-hosted runners (`.github/workflows/integration.yml`, job
+`molecule-qemu`), via the same Make target used locally:
+
+- CI target: `make integration-debian-base` (role `debian_base`, scenario
+  `qemu`).
+- Triggers: `pull_request`, `push` to `main` and `workflow_dispatch`; pinned
+  `ubuntu-24.04` runner, pinned action SHAs, `contents: read` only, a
+  30-minute job timeout and concurrency cancellation for superseded PR runs.
+- The runner installs only what the harness needs (QEMU system emulator and
+  `qemu-img`, one NoCloud ISO builder, the SSH client, curl and CA
+  certificates), verifies `/dev/kvm` before anything expensive happens, and
+  never falls back to TCG or another runner type.
+- Cleanup runs unconditionally (`if: always()`) through Molecule's reviewed
+  `molecule destroy` path, followed by a read-only audit that fails if any
+  QEMU process was left behind. Nothing is ever killed by the workflow and no
+  ephemeral directory, key, seed, console log, overlay or image is uploaded
+  as an artifact.
+- Evidence from hosted runs is recorded, sanitized, in
+  [`../debian-base-molecule-results.md`](../debian-base-molecule-results.md).
+
+**Adding a future role's scenario to CI:** follow the onboarding checklist
+above (scenario files plus one Make target), then add exactly one matrix row
+to the `molecule-qemu` job — `target` (the new Make target), `role` (the
+directory under `roles/`) and `scenario` (the Molecule scenario name). The
+checkout, KVM preflight, dependency installation, run, cleanup and audit
+steps are matrix-driven and need no changes.
+
+**Local-only scenarios:** the `qemu-drift` and `qemu-negative` scenarios are
+not in the CI matrix for now; they remain local-only targets
+(`make integration-debian-base-drift` and
+`make integration-debian-base-negative`), to be added as further matrix rows
+in a separately reviewed change.
+
 ## Running and evidence
 
-- `make integration-debian-base` — first apply, idempotence, verify, destroy.
-- `make integration-debian-base-drift` — drift-repair scenario.
+- `make integration-debian-base` — first apply, idempotence, verify, destroy
+  (also run in hosted CI; see above).
+- `make integration-debian-base-drift` — drift-repair scenario (local-only).
 - `make integration-debian-base-negative` — invalid timezone must fail before
-  any change.
+  any change (local-only).
 
 Each run boots one disposable guest and destroys it (including on failure,
 via `molecule --destroy=always`). Runtime state lives outside the repository.
@@ -159,8 +196,11 @@ The recorded debian_base run results (T-016) are in
 
 - Disposable-VM lab integration only. A passing run is not production
   readiness, physical acceptance or a security-update transaction proof.
-- No GitHub Actions integration: hosted CI boundaries are deferred to
-  issue #14.
+- Hosted CI is intentionally narrow: only the main `qemu` scenario runs
+  there (see "Hosted CI (issue #14)" above). Drift, negative and future
+  scenarios stay local-only until separately reviewed; hosted VM integration
+  is not production readiness, physical acceptance or a security-update
+  transaction proof.
 - The manual T-015 change-plan path
   (`docs/change-plans/debian-base-lab-integration-test.md`)
   remains the human-approved evidence trail for the private lab inventory;

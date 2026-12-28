@@ -112,15 +112,31 @@ authoritative place to validate target Podman/systemd behavior.
 
 ## Hosted CI safety constraints
 
-The static CI workflow (`.github/workflows/validate.yml`) runs only on
-GitHub-hosted runners and requires **no additional or deployment secrets**.
-It may use only the automatic, read-scoped `GITHUB_TOKEN` where required.
-Explicitly, CI must not have:
+Hosted CI runs only on GitHub-hosted runners and requires **no additional or
+deployment secrets**. It may use only the automatic, read-scoped
+`GITHUB_TOKEN` where required. Explicitly, CI must not have:
 
 - Self-hosted runners or deployment jobs or deployment environments.
 - SSH configuration, cloud credentials, OIDC permission or private
   infrastructure access.
 - `pull_request_target` triggers; only `pull_request` is used.
+
+Two separate hosted workflows exist, and their evidence categories differ:
+
+- **Static CI** (`.github/workflows/validate.yml`): lint, syntax, unit and
+  secret-scan checks only. It never installs QEMU tooling, never touches
+  KVM and never starts a VM.
+- **Disposable hosted-QEMU integration CI**
+  (`.github/workflows/integration.yml`, issue #14): runs the existing
+  `integration-*` Make targets (currently only `integration-debian-base`)
+  unchanged on a disposable pinned `ubuntu-24.04` runner. It verifies
+  `/dev/kvm` before doing anything expensive (no TCG fallback, no other
+  runner type), installs only the packages the shared harness needs, cleans
+  up unconditionally through Molecule's reviewed destroy path and uploads no
+  artifacts (no ephemeral directories, keys, seeds, console logs, overlays
+  or images). A green integration run is disposable-VM evidence only: it is
+  not production readiness, physical acceptance or a security-update
+  transaction proof.
 
 Privileged package installation is limited to the disposable GitHub-hosted
 runner and does not authorize any change to a real host. These constraints
@@ -138,8 +154,10 @@ decision.
 - Integration: disposable QEMU/KVM Molecule scenarios for host roles
   (`make integration-*`, e.g. `make integration-debian-base`), and
   Podman/Quadlet/systemd behavior on Debian VM. These targets boot and
-  destroy local disposable guests; they are never part of `make check`, and
-  each first run requires explicit human approval. See ADR-014 and
+  destroy disposable guests; they are never part of `make check`. Locally,
+  each first run requires explicit human approval; the main `qemu` scenario
+  additionally runs unchanged in hosted disposable-QEMU CI (see the hosted
+  CI constraints above and ADR-014). See ADR-014 and
   [`../tests/integration/qemu/README.md`](../tests/integration/qemu/README.md)
   for the shared harness and its onboarding checklist.
 - Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs,
