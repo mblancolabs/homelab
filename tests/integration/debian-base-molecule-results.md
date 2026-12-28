@@ -1,11 +1,12 @@
 # T-016: debian_base automated Molecule/QEMU/KVM scenario results
 
-- Status: Passed (first approved local VM run; re-run after PR review fixes)
+- Status: Passed (first approved local VM run; re-run after both review
+  rounds on PR #18)
 - Date: 2026-12-28
 - Related: GitHub issues #13, #3, #14; ADR-013, ADR-014;
   `tests/integration/qemu/README.md`
-- Code under test: `feat/13-molecule-qemu-test-harness` at b1cef5d (includes
-  the PR #18 review fixes; `roles/debian_base` unchanged by this work)
+- Code under test: `feat/13-molecule-qemu-test-harness` at 440b495 (includes
+  all PR #18 review fixes; `roles/debian_base` unchanged by this work)
 
 ## Approval
 
@@ -49,12 +50,13 @@ make check                       # pass: yaml, ansible-syntax, ansible-lint,
                                  # actionlint, secret-scan
 ```
 
-The `unit` target includes `tests/unit/test-qemu-lifecycle.sh` (69 passing
+The `unit` target includes `tests/unit/test-qemu-lifecycle.sh` (72 passing
 localhost-only checks with mocked commands and a fake `/proc`: digest
 mismatch refusal, KVM required, path containment, runtime-base and
 ownership-marker refusals, scoped idempotent destroy, foreign/reused-PID
-refusal, SIGTERM-failure and SIGTERM-race teardown handling, symlink
-safety, `make -n check` never mentions Molecule/QEMU).
+refusal, SIGTERM-failure and SIGTERM-race teardown handling, PID-reuse
+refusal before the SIGKILL fallback, symlink safety, `make -n check`
+never mentions Molecule/QEMU).
 
 Approved local VM runs (each command boots one guest and destroys it,
 including on failure via `molecule --destroy=always`):
@@ -174,12 +176,13 @@ each fixed and re-run to the passing state recorded above:
   `homelab-test-qemu` process. Subsequent runs always ended with a clean
   destroy.
 
-## Review fixes and re-run (PR #18)
+## Review fixes and re-runs (PR #18)
 
-The repository-owner review of PR #18 raised two P1 and four P2 findings,
-all fixed in commit b1cef5d and validated by a fresh full re-run of all
-three scenarios (same commands as above, all exit 0, guests destroyed, no
-leftover QEMU processes):
+The repository-owner reviews of PR #18 raised six findings (two P1, four P2)
+and, on re-review of the amended head, two more (one P2, one P3). All are
+fixed and validated by fresh full re-runs of all three scenarios after each
+round (same commands as above, all exit 0, guests destroyed, no leftover
+QEMU processes; the final re-run is pinned to 440b495):
 
 - [P1] `vm.sh destroy` could recursively delete an arbitrary directory
   when given one without a `qemu.pid`. Destroy now requires
@@ -211,7 +214,23 @@ leftover QEMU processes):
   the two exact reviewed patterns.
 
 An accidental duplicated assertion block in the negative verifier was also
-removed. `roles/debian_base` tasks, handlers, defaults and templates were
+removed (first review round). Fixes from the re-review of the amended head
+(commit 440b495):
+
+- [P2] Ownership was not revalidated before the SIGKILL fallback: a QEMU
+  process exiting (and its PID being reused) during the 10-second SIGTERM
+  wait could have caused the fallback to signal an unrelated process.
+  `qvm_stop_pid` now re-runs the scenario ownership proof immediately
+  before the SIGKILL and refuses (never signals, runtime state preserved,
+  destroy fails) when the identity changed. Wait-loop tuning was added as
+  unit-test seams (`QVM_STOP_TERM_WAIT_STEPS`, `QVM_STOP_KILL_WAIT_STEPS`,
+  `QVM_STOP_SLEEP`; production defaults unchanged) so the reuse window is
+  testable without real delays, and the unit suite includes a regression
+  case that swaps the fake process identity during the wait and asserts
+  SIGKILL is never sent.
+- [P3] This file previously recorded the drift scenario's final verify
+  recap as `changed=0`; the actual recap is `changed=6` (the repair of the
+  five deliberately drifted items). Corrected to the recorded value above. `roles/debian_base` tasks, handlers, defaults and templates were
 not changed by any of these fixes.
 
 ## Limits
