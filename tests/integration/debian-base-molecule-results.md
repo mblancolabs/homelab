@@ -235,6 +235,60 @@ removed (first review round). Fixes from the re-review of the amended head
 `roles/debian_base` tasks, handlers, defaults and templates were
 not changed by any of these fixes.
 
+## Hosted CI evidence (PR #27, issue #14)
+
+- Status: Passed (hosted disposable-VM integration run on a pull request)
+- Date: 2026-12-28
+- Commit: `bca713a` (branch `feat/14-github-actions-qemu-integration`,
+  PR #27); `roles/debian_base` and the shared harness unchanged by this
+  work — the change adds `.github/workflows/integration.yml` and
+  documentation only.
+- Scenario: role `debian_base`, Molecule scenario `qemu`, run via the
+  existing `make integration-debian-base` target (no harness or role
+  changes), job `molecule-qemu` on a GitHub-hosted `ubuntu-24.04` runner,
+  Python 3.13, pinned `requirements-dev.txt` (ansible-core 2.22.1,
+  Molecule 26.11.1).
+- Workflow run: <https://github.com/mblancolabs/homelab/actions/runs/52378406522>
+- Result: success. Sequence: destroy (no-op) -> syntax -> create ->
+  prepare -> converge -> idempotence -> verify -> destroy, then the
+  workflow's unconditional `molecule destroy` cleanup (no-op) and its
+  read-only audit, which found no leftover QEMU processes.
+- Play recaps matched the approved local run exactly: create `ok=14
+  changed=8` (includes the digest-verified base image download, seed
+  build, overlay, boot and KVM check), prepare `ok=11 changed=4`,
+  converge `ok=31 changed=6 failed=0 skipped=2`, idempotence `ok=28
+  changed=0`, verify `ok=51 changed=0 failed=0`, destroy successful.
+- KVM on hosted runners: the first run
+  (<https://github.com/mblancolabs/homelab/actions/runs/52377729959>)
+  failed the workflow's strict `/dev/kvm` preflight
+  ("not readable by this user"): on hosted `ubuntu-24.04` runners the
+  device exists and nested virtualization works, but it is `root:kvm
+  0660` and the runner user is not in the `kvm` group
+  (actions/runner-images #8542/#7670). The fix, applied with owner
+  approval, is the udev rule GitHub documents for hosted runners
+  (MODE=0666 on the disposable single-job runner only); the strict
+  readable/writable preflight remains in place and passed afterwards.
+- Timing measured on this run (no image caching implemented): job wall
+  time about 2 minutes; the scenario step (download through destroy)
+  about 81 seconds; the base image download plus digest verification
+  about 5 seconds. Caching was therefore not justified for now and
+  remains a possible separate change keyed by the verified digest.
+- No artifacts were uploaded: no ephemeral directories, SSH keys,
+  NoCloud seeds, console logs, overlays or base images.
+
+### Limits of the hosted-CI evidence
+
+- This was a `pull_request` run only. `push` to `main` and
+  `workflow_dispatch` triggers are configured but had not been exercised
+  at the time of this record; they will provide their own evidence when
+  they first run.
+- Only the main `qemu` scenario runs in hosted CI; the drift-repair and
+  negative scenarios remain local-only for now.
+- Hosted disposable-VM integration is not production readiness,
+  physical acceptance, or proof of an actual security-update
+  transaction. The manual T-015 path remains the human-approved record
+  for the private lab inventory.
+
 ## Limits
 
 - Disposable-VM lab integration only. This is not production readiness,
@@ -248,4 +302,6 @@ not changed by any of these fixes.
 - `podman_base` was not applied; its harness scenario is a follow-up issue.
 - The manual T-015 evidence under #3 remains the human-approved record for
   the private lab inventory; this automated harness does not replace it.
-- GitHub Actions integration is deferred to issue #14.
+- Hosted CI (issue #14) is documented above with its own evidence and
+  limits; it covers only the main `qemu` scenario and is disposable-VM
+  integration evidence only.
