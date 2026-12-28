@@ -1,0 +1,36 @@
+---
+# Reusable verification fragment: systemd unit state (GitHub issue #13).
+# Keyed by: qemu_verify_units_enabled_active (list of unit names).
+# Each unit must be exactly enabled and exactly active; degraded or
+# activating states fail.
+- name: Assert managed units are enabled
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-enabled
+      - "{{ item }}"
+  loop: "{{ qemu_verify_units_enabled_active | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: qemu_verify_unit_enabled
+  changed_when: false
+  failed_when: >-
+    (qemu_verify_unit_enabled.rc | default(1, true)) != 0
+    or (qemu_verify_unit_enabled.stdout | default('', true) | trim) != 'enabled'
+  become: true
+
+- name: Assert managed units are active
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - "{{ item }}"
+  loop: "{{ qemu_verify_units_enabled_active | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: qemu_verify_unit_active
+  changed_when: false
+  failed_when: >-
+    (qemu_verify_unit_active.rc | default(1, true)) != 0
+    or (qemu_verify_unit_active.stdout | default('', true) | trim) != 'active'
+  become: true

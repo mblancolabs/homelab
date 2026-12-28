@@ -18,6 +18,7 @@ decisions.
 | ADR-011 | Lab baseline scope | Accepted for lab only |
 | ADR-012 | SSH bootstrap and admin | Accepted; revised T-013 completed |
 | ADR-013 | Debian baseline and OS support | Implemented; lab validated |
+| ADR-014 | Disposable QEMU/KVM harness | Accepted; VM run pending approval |
 
 Status notes and next actions:
 
@@ -60,6 +61,11 @@ Status notes and next actions:
   Ubuntu and Arch require separate implementations, update policies and VM
   evidence. A generic dispatcher is deferred until a second backend exists;
   support does not automatically extend to the installer or other roles.
+- ADR-014: See `ADR-014-disposable-qemu-test-harness.md`. The disposable
+  local Molecule + QEMU/KVM harness (issue #13) is implemented with
+  `debian_base` as its first consumer; the first local VM run still requires
+  explicit human approval, GitHub Actions integration is deferred to #14,
+  and the manual T-015 path under #3 remains in force.
 
 ## ADR template
 

@@ -1,0 +1,48 @@
+---
+# Deliberate drift for the drift-repair scenario (GitHub issue #13). Alters
+# exactly the state the role declares, using the role's own variable names
+# so no managed name is hardcoded: removes both managed drop-ins, disables
+# and stops the managed time sync service and APT timers, and changes the
+# timezone to another valid zoneinfo value. The scenario verifier re-applies
+# the role and asserts the declared state is restored.
+- name: Introduce drift in debian_base managed state
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Change the timezone away from the declared value
+      ansible.builtin.command:
+        argv:
+          - timedatectl
+          - set-timezone
+          - Etc/Greenwich
+      changed_when: true
+
+    - name: Remove the managed journald drop-in
+      ansible.builtin.file:
+        path: >-
+          {{ debian_base_journald_drop_in_dir ~ '/'
+             ~ debian_base_journald_drop_in_filename }}
+        state: absent
+
+    - name: Remove the managed APT unattended-upgrades drop-in
+      ansible.builtin.file:
+        path: >-
+          {{ debian_base_apt_config_dir ~ '/'
+             ~ debian_base_apt_unattended_filename }}
+        state: absent
+
+    - name: Disable and stop the managed time sync service
+      ansible.builtin.systemd:
+        name: "{{ debian_base_time_sync_service }}"
+        enabled: false
+        state: stopped
+
+    - name: Disable and stop the managed APT timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: false
+        state: stopped
+      loop: "{{ debian_base_apt_timers }}"
+      loop_control:
+        label: "{{ item }}"

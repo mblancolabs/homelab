@@ -1,0 +1,47 @@
+---
+# Verifier for the debian_base drift-repair scenario: re-applies the role
+# (restoring the state side_effect.yml altered) and then reuses the shared
+# fragments plus the shared role-specific assertions to prove the declared
+# state was restored. Vendor-managed files, packages and scope evidence must
+# still be untouched by the whole drift/repair cycle.
+- name: Re-apply the role and verify the drift was repaired
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    # Absolute path to the shared harness directory, computed
+    # from this scenario directory.
+    qemu_harness_dir: >-
+      {{ playbook_dir }}/../../../../tests/integration/qemu
+  tasks:
+    - name: Re-apply the debian_base role to repair the drift
+      ansible.builtin.include_role:
+        name: debian_base
+
+    - name: Verify the detected OS identity
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/os.yml"
+
+    - name: Verify package state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/packages.yml"
+
+    - name: Verify systemd unit state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/systemd-units.yml"
+
+    - name: Verify managed file state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/files.yml"
+
+    - name: Verify vendor-managed configuration integrity
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/vendor-config-integrity.yml"
+
+    - name: Verify selected scope evidence is unchanged
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/scope-integrity.yml"
+
+    - name: Verify role-specific debian_base state
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../qemu/assert-role-state.yml"

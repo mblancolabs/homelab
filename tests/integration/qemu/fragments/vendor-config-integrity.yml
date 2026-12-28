@@ -1,0 +1,37 @@
+---
+# Reusable verification fragment: vendor-managed configuration integrity
+# (GitHub issue #13). Re-hashes the files listed in qemu_vm_vendor_hashes
+# (the same list prepared before the apply) and proves the values are
+# byte-identical, i.e. the role changed only its own drop-ins and never any
+# vendor-managed file. Requires a prepare run that recorded
+# {{ molecule_ephemeral_directory }}/vendor-hashes.txt.
+- name: Re-hash vendor-managed configuration files after the apply
+  ansible.builtin.command:
+    argv:
+      - sha256sum
+      - "{{ item }}"
+  loop: "{{ qemu_vm_vendor_hashes | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: qemu_verify_vendor_hash_results
+  changed_when: false
+  become: true
+
+- name: Build the post-apply vendor hash list
+  ansible.builtin.set_fact:
+    qemu_verify_vendor_hashes_now: >-
+      {{ qemu_verify_vendor_hash_results.results
+         | map(attribute='stdout') | map('trim') | list }}
+
+- name: Assert vendor-managed configuration files are unchanged
+  ansible.builtin.assert:
+    that:
+      - >-
+        qemu_verify_vendor_hashes_now ==
+        (lookup('file', molecule_ephemeral_directory ~ '/vendor-hashes.txt')
+         | trim | split("\n"))
+    fail_msg: >-
+      A vendor-managed configuration file changed during the apply. The role
+      must only write its own drop-ins, never vendor files. Pre-apply hashes
+      were recorded in {{ molecule_ephemeral_directory }}/vendor-hashes.txt.
+  when: (qemu_vm_vendor_hashes | default([], true) | length) > 0

@@ -1,0 +1,34 @@
+---
+# Project-level Molecule defaults for the disposable QEMU/KVM integration
+# harness (GitHub issue #13). Molecule automatically loads this file as the
+# base configuration for every scenario in this repository (it searches
+# '<vcs-root>/.config/molecule/config.yml') and deep-merges each scenario's
+# molecule.yml on top. A new role scenario therefore only needs its own
+# molecule.yml (scenario variables), converge.yml and verify.yml; see
+# tests/integration/qemu/README.md for the onboarding checklist.
+prerun: false
+
+dependency:
+  name: galaxy
+  enabled: false
+
+driver:
+  # Molecule 26.x: the built-in delegated driver (the user manages
+  # provisioning through custom create/destroy playbooks) is named "default".
+  name: default
+  options:
+    managed: true
+
+ansible:
+  cfg:
+    defaults:
+      interpreter_python: /usr/bin/python3
+  # Shared lifecycle playbooks, relative to each scenario directory. All
+  # role scenarios live at roles/<role>/molecule/<scenario>/.
+  playbooks:
+    create: ../../../../tests/integration/qemu/playbooks/create.yml
+    destroy: ../../../../tests/integration/qemu/playbooks/destroy.yml
+    prepare: ../../../../tests/integration/qemu/playbooks/prepare.yml
+
+verifier:
+  name: ansible

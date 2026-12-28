@@ -17,6 +17,7 @@
 | T-013 | SSH bootstrap and rollback | Key-only SSH; console/sudo retained |
 | T-014 | Bootstrap helper unit tests | Helper safety and private outputs |
 | T-015 | debian_base VM apply, idempotence | First apply; clean second apply |
+| T-016 | debian_base Molecule/QEMU run | Apply, idempotence, state, drift |
 
 Environments and conditions:
 
@@ -45,6 +46,11 @@ Environments and conditions:
   `docs/change-plans/debian-base-lab-integration-test.md`. Run only the
   tagged `debian_base` role through the human key plus passworded sudo
   path and record sanitized evidence under `tests/integration/`.
+- Automated disposable QEMU/KVM scenarios (T-016): run via
+  `make integration-debian-base` (and its drift/negative variants) after
+  explicit human approval for the first local VM run. The shared harness
+  is described in ADR-014 and
+  `tests/integration/qemu/README.md`; static checks never start a VM.
 
 ## Results
 
@@ -61,3 +67,9 @@ Environments and conditions:
 - T-015 (debian_base VM apply, idempotence and rollback): completed on
   2026-12-27 with explicit approval per the change plan. Evidence:
   [`integration/debian-base-results.md`](integration/debian-base-results.md).
+  T-015 remains the human-approved evidence trail for the private lab
+  inventory and is not replaced by T-016.
+- T-016 (automated disposable QEMU/KVM scenario): the shared harness and the
+  `debian_base` scenarios are implemented (issue #13, ADR-014); the first
+  local VM run is pending explicit human approval. Sanitized evidence will be
+  recorded under `tests/integration/` once the run is approved and executed.

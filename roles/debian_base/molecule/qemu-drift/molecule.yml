@@ -1,0 +1,96 @@
+---
+# Drift-repair scenario for debian_base (GitHub issue #13): first apply,
+# idempotence, then deliberate drift introduced by side_effect.yml, then a
+# re-apply in verify.yml that must restore the declared state. Shares the
+# converge playbook with the qemu scenario; the group variables below are
+# kept self-contained on purpose so every scenario remains reviewable
+# on its own.
+platforms:
+  - name: qemu-drift
+
+ansible:
+  playbooks:
+    converge: ../qemu/converge.yml
+
+provisioner:
+  name: ansible
+  inventory:
+    group_vars:
+      all:
+        # --- harness inputs: pinned, versioned official Debian 13
+        # generic-cloud image (trixie 20261217-2695).
+        qemu_vm_image_base: >-
+          https://cloud.debian.org/images/cloud/trixie/20261217-2695
+        qemu_vm_image_name: >-
+          debian-13-genericcloud-amd64-20261217-2695.qcow2
+        qemu_vm_image_url: >-
+          {{ qemu_vm_image_base }}/{{ qemu_vm_image_name }}
+        qemu_vm_image_sha512: "95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff\
+          9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b\
+          2236e7a79111e33569762269867a2e42"
+
+        # --- pre-apply evidence recorded by prepare.yml and re-checked by
+        # the verifiers.
+        qemu_vm_vendor_hashes:
+          - /etc/systemd/journald.conf
+        qemu_verify_vendor_packages:
+          - unattended-upgrades
+          - systemd
+        qemu_vm_scope_checks:
+          - label: sshd_config
+            argv: [/usr/bin/cat, /etc/ssh/sshd_config]
+            become: false
+          - label: sshd_effective
+            argv: [/usr/sbin/sshd, -T]
+            become: true
+          - label: block_devices
+            argv: [lsblk, "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]
+            become: false
+          - label: root_mount
+            argv: [findmnt, /]
+            become: false
+          - label: interfaces
+            argv: [ip, -brief, address]
+            become: false
+          - label: routes
+            argv: [ip, route]
+            become: false
+
+        # --- verification inputs consumed by the shared fragments.
+        qemu_verify_units_enabled_active:
+          - systemd-timesyncd
+          - unattended-upgrades.service
+          - apt-daily.timer
+          - apt-daily-upgrade.timer
+        qemu_verify_packages_present:
+          - unattended-upgrades
+          - systemd-timesyncd
+          - systemd
+          - sudo
+          - openssh-server
+          - cloud-init
+          - python3
+          - apt
+          - dbus
+          - iproute2
+        qemu_verify_files:
+          - path: /var/log/journal
+            owner: root
+            group: systemd-journal
+            mode: "2755"
+          - path: /etc/systemd/journald.conf.d/90-debian-base.conf
+            owner: root
+            group: root
+            mode: "0644"
+          - path: /etc/apt/apt.conf.d/51debian-base-unattended-upgrades
+            owner: root
+            group: root
+            mode: "0644"
+
+        # --- role inputs (debian_base, ADR-013). Generic test values only.
+        debian_base_timezone: Etc/UTC
+        debian_base_journald_system_max_use: 256M
+        debian_base_apt_update_cache: true
+
+verifier:
+  name: ansible

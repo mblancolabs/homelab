@@ -1,0 +1,109 @@
+---
+# Verifier for the debian_base QEMU scenario (GitHub issue #13). Reuses the
+# shared harness fragments for generic checks and adds the role-specific and
+# run-wide assertions:
+#
+#   - Debian 13 detected;
+#   - effective configured timezone and bounded actual NTP synchronization;
+#   - packages installed and pre-existing packages not removed;
+#   - persistent journal directory/drop-in state and bounded journald config;
+#   - APT timers enabled and active; effective security-only APT origins,
+#     automatic reboot off and implicit package removal off;
+#   - vendor-managed configuration unchanged (dpkg --verify + pre/post
+#     hashes); selected SSH/storage/mount/network evidence unchanged;
+#   - no firewall tooling introduced;
+#   - boot ID unchanged across the whole run (no reboot) and journald not
+#     restarted by the no-op idempotence apply.
+#
+# Limits: does not prove an actual security-update transaction, a preseed
+# install, ADR-012 behavior, production readiness or physical hardware
+# behavior.
+- name: Verify debian_base state on the disposable guest
+  hosts: all
+  become: false
+  gather_facts: true
+  vars:
+    # Absolute path to the shared harness directory, computed
+    # from this scenario directory.
+    qemu_harness_dir: >-
+      {{ playbook_dir }}/../../../../tests/integration/qemu
+  tasks:
+    - name: Verify the detected OS identity
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/os.yml"
+
+    - name: Verify package state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/packages.yml"
+
+    - name: Verify systemd unit state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/systemd-units.yml"
+
+    - name: Verify managed file state
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/files.yml"
+
+    - name: Verify vendor-managed configuration integrity
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/vendor-config-integrity.yml"
+
+    - name: Verify selected scope evidence is unchanged
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/scope-integrity.yml"
+
+    - name: Verify role-specific debian_base state
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/assert-role-state.yml"
+
+    - name: Read the recorded pre-apply boot ID
+      ansible.builtin.set_fact:
+        debian_base_recorded_boot_id: >-
+          {{ lookup('file', molecule_ephemeral_directory ~ '/first-apply.txt')
+             | regex_replace('^boot_id=', '') | trim }}
+
+    - name: Read the current guest boot ID
+      ansible.builtin.command:
+        argv:
+          - cat
+          - /proc/sys/kernel/random/boot_id
+      changed_when: false
+      register: debian_base_boot_id_now
+
+    - name: Assert the guest was not rebooted by the applies
+      ansible.builtin.assert:
+        that:
+          - >-
+            debian_base_boot_id_now.stdout | trim ==
+            debian_base_recorded_boot_id
+        fail_msg: >-
+          The guest boot ID changed during the test run; the role must never
+          reboot the host and no automatic reboot may have been triggered.
+
+    - name: Read the recorded post-apply journald PID
+      ansible.builtin.set_fact:
+        debian_base_recorded_journald_pid: >-
+          {{ lookup('file', molecule_ephemeral_directory ~ '/journald-pid.txt')
+             | regex_replace('^journald_main_pid=', '') | trim }}
+
+    - name: Read the current journald main PID
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - systemd-journald
+          - --property=MainPID
+          - --value
+      changed_when: false
+      become: true
+      register: debian_base_journald_pid_now
+
+    - name: Assert journald was not restarted by the no-op applies
+      ansible.builtin.assert:
+        that:
+          - >-
+            debian_base_journald_pid_now.stdout | trim ==
+            debian_base_recorded_journald_pid
+        fail_msg: >-
+          systemd-journald restarted after the first apply; the no-op second
+          apply (Molecule idempotence) must not restart it.

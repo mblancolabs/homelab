@@ -1,0 +1,41 @@
+---
+# Reusable verification fragment: scope evidence integrity (GitHub issue
+# #13). Re-runs the evidence commands listed in qemu_vm_scope_checks (the
+# same list and labels prepared before the apply) and proves every captured
+# output is byte-identical to the pre-apply capture. Scenario-supplied lists
+# cover selected SSH, storage, mount and network state; each command must
+# produce stable output in the tested guest. Requires a prepare run that
+# recorded {{ molecule_ephemeral_directory }}/scope-evidence.txt.
+- name: Re-run scope evidence commands after the apply
+  ansible.builtin.command:
+    argv: "{{ item.argv }}"
+  loop: "{{ qemu_vm_scope_checks | default([], true) }}"
+  loop_control:
+    label: "{{ item.label }}"
+  register: qemu_verify_scope_results
+  changed_when: false
+  become: "{{ item.become | default(false) }}"
+
+- name: Build the post-apply scope evidence list
+  ansible.builtin.set_fact:
+    qemu_verify_scope_now: >-
+      {%- set lines = [] -%}
+      {%- for result in qemu_verify_scope_results.results -%}
+      {%- set _ = lines.append(result.item.label ~ ' '
+        ~ (result.stdout | hash('sha256'))) -%}
+      {%- endfor -%}
+      {{ lines }}
+
+- name: Assert selected scope evidence is unchanged
+  ansible.builtin.assert:
+    that:
+      - >-
+        qemu_verify_scope_now ==
+        (lookup('file', molecule_ephemeral_directory ~ '/scope-evidence.txt')
+         | trim | split("\n"))
+    fail_msg: >-
+      Selected scope evidence changed during the apply. The tested role must
+      not change SSH, storage, mount or network configuration it does not
+      own. Pre-apply evidence was recorded in
+      {{ molecule_ephemeral_directory }}/scope-evidence.txt.
+  when: (qemu_vm_scope_checks | default([], true) | length) > 0

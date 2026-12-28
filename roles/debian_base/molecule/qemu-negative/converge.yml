@@ -1,0 +1,23 @@
+---
+# Converge for the negative scenario: attempts the role with the invalid
+# (but well-formed) scenario timezone, catches the expected failure, and
+# lets the run continue to verify.yml, which proves the failure happened
+# before any host-changing task.
+- name: Attempt debian_base with an invalid timezone
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Attempt the debian_base role (expected to fail)
+      ansible.builtin.include_role:
+        name: debian_base
+      register: debian_base_role_result
+      ignore_errors: true
+
+    - name: Assert the role failed on the invalid timezone
+      ansible.builtin.assert:
+        that:
+          - debian_base_role_result.failed | bool
+        fail_msg: >-
+          debian_base unexpectedly succeeded with the nonexistent timezone
+          '{{ debian_base_timezone }}'; the preflight must reject it.

@@ -1,0 +1,171 @@
+---
+# Role-specific state assertions for debian_base (ADR-013). Included by the
+# qemu and qemu-drift scenario verifiers; runs on the guest with facts
+# gathered. Scenario-agnostic pieces (OS identity, packages, units, files,
+# vendor integrity, scope evidence) live in the shared harness fragments.
+- name: Read the effective timezone
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - show
+      - --property=Timezone
+      - --value
+  changed_when: false
+  register: debian_base_effective_timezone
+
+- name: Assert the configured timezone is effective
+  ansible.builtin.assert:
+    that:
+      - debian_base_effective_timezone.stdout | trim == debian_base_timezone
+    fail_msg: >-
+      The effective guest timezone
+      '{{ debian_base_effective_timezone.stdout | trim }}' does not match the
+      configured debian_base_timezone '{{ debian_base_timezone }}'.
+
+- name: Wait for actual NTP synchronization (bounded)
+  # No passing skips: the until loop retries within a bounded window and the
+  # task fails if synchronization is not reached.
+  ansible.builtin.command:
+    argv:
+      - timedatectl
+      - show
+      - --property=NTPSynchronized
+      - --value
+  changed_when: false
+  register: debian_base_ntp
+  until: debian_base_ntp.stdout | trim == 'yes'
+  retries: 30
+  delay: 10
+
+- name: Assert NTP synchronization succeeded
+  ansible.builtin.assert:
+    that:
+      - debian_base_ntp.attempts is defined
+      - debian_base_ntp.stdout | trim == 'yes'
+    fail_msg: >-
+      The guest did not reach NTP synchronization within the bounded
+      timeout ({{ debian_base_ntp.attempts | default(0) }} attempts).
+
+- name: Read the effective journald configuration
+  ansible.builtin.command:
+    argv:
+      - systemd-analyze
+      - cat-config
+      - systemd/journald.conf
+  changed_when: false
+  become: true
+  register: debian_base_journald_effective
+
+- name: Assert persistent size-bounded journald configuration
+  ansible.builtin.assert:
+    that:
+      - "'Storage=persistent' in (debian_base_journald_effective.stdout | trim)"
+      - >-
+        ('SystemMaxUse=' ~ (debian_base_journald_system_max_use | string))
+        in (debian_base_journald_effective.stdout | trim)
+    fail_msg: >-
+      The effective journald configuration does not enable persistent,
+      size-bounded storage with SystemMaxUse={{
+        debian_base_journald_system_max_use }}.
+
+- name: Read the effective APT configuration
+  ansible.builtin.command:
+    argv:
+      - apt-config
+      - dump
+  changed_when: false
+  become: true
+  register: debian_base_apt_dump
+
+- name: Normalize the effective APT configuration lines
+  ansible.builtin.set_fact:
+    debian_base_apt_lines: >-
+      {{ debian_base_apt_dump.stdout | trim | split("\n")
+      | map('trim') | list }}
+
+- name: Assert APT periodic updates and unattended upgrades are enabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_apt_lines
+        | select('match', '^APT::Periodic::Update-Package-Lists "1";$')
+        | list | length >= 1
+      - >-
+        debian_base_apt_lines
+        | select('match', '^APT::Periodic::Unattended-Upgrade "1";$')
+        | list | length >= 1
+    fail_msg: >-
+      The effective APT configuration does not enable periodic updates and
+      unattended upgrades.
+
+- name: Assert automatic reboot and implicit package removal are disabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        debian_base_apt_lines
+        | select('match', '^Unattended-Upgrade::Automatic-Reboot "false";$')
+        | list | length >= 1
+      - >-
+        debian_base_apt_lines
+        | select('match',
+                 '^Unattended-Upgrade::Automatic-Reboot-WithUsers "false";$')
+        | list | length >= 1
+      - >-
+        debian_base_apt_lines
+        | select('match',
+                 '^Unattended-Upgrade::Remove-Unused-Dependencies "false";$')
+        | list | length >= 1
+      - >-
+        debian_base_apt_lines
+        | select('match',
+                 '^Unattended-Upgrade::Remove-New-Unused-Dependencies
+                 "false";$')
+        | list | length >= 1
+      - >-
+        debian_base_apt_lines
+        | select('match',
+                 '^Unattended-Upgrade::Remove-Unused-Kernel-Packages
+                 "false";$')
+        | list | length >= 1
+    fail_msg: >-
+      The effective unattended-upgrades configuration does not force
+      automatic reboot off and implicit package removal off.
+
+- name: Collect the effective unattended-upgrade origins
+  ansible.builtin.set_fact:
+    debian_base_origins: >-
+      {{ debian_base_apt_lines
+         | select('match', '^Unattended-Upgrade::Origins-Pattern') | list }}
+
+- name: Assert security-only unattended-upgrade origins
+  ansible.builtin.assert:
+    that:
+      - debian_base_origins | length == 2
+      - >-
+        debian_base_origins
+        | select('search', 'Debian-Security') | list | length == 2
+      - >-
+        debian_base_origins
+        | select('search', 'label=Debian"') | list | length == 0
+    fail_msg: >-
+      The effective unattended-upgrade origins are not restricted to the two
+      reviewed Debian security patterns ({{ debian_base_origins }}).
+
+- name: Assert no firewall tooling was introduced
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - -f=${db:Status-Abbrev}
+      - "{{ item }}"
+  loop:
+    - nftables
+    - ufw
+    - firewalld
+  loop_control:
+    label: "{{ item }}"
+  register: debian_base_firewall_absent
+  changed_when: false
+  failed_when: debian_base_firewall_absent.results
+    | selectattr('rc', 'defined')
+    | selectattr('rc', 'equalto', 0) | list | length > 0

@@ -58,3 +58,15 @@ installation/debian/lab-vm/*.iso
 # Disposable QEMU/KVM lab VM disk images and per-VM UEFI variable store
 installation/debian/lab-vm/*.qcow2
 installation/debian/lab-vm/*OVMF_VARS*.fd
+
+# Local Molecule and QEMU integration-test runtime state (ephemeral
+# directories, seeds, keys, disks, console logs). The harness keeps its
+# runtime state outside the repository by default; these patterns are a
+# backstop so generated artifacts can never be committed.
+**/.molecule/
+tests/integration/qemu/.runtime/
+tests/**/*.qcow2
+tests/**/*.iso
+tests/**/*.qcow2.download.*
+tests/**/*.pub
+!tests/unit/*.sh

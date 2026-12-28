@@ -88,6 +88,17 @@ running the complete target. CI installs the same Markdown and actionlint
 versions, so locally and in CI the same checks run from one shared definition
 (the `static-checks` Make target).
 
+Disposable-VM integration scenarios (ADR-014, issue #13) additionally need
+Molecule and QEMU/KVM:
+
+```bash
+pip install -r requirements-dev.txt   # includes the pinned Molecule
+make integration-debian-base          # NOT part of make check
+```
+
+These targets boot and destroy a disposable local guest; missing tools fail
+clearly, and the first local VM run requires explicit human approval.
+
 Secret-scanning scopes differ intentionally between environments:
 
 - Local `make secret-scan` always scans the full Git history.
@@ -124,7 +135,13 @@ decision.
   inventories), shell lint, secret scan, Markdown lint. Static validation
   never changes SSH access on a host.
 - Unit: pure logic and validation helpers.
-- Integration: Podman/Quadlet/systemd behavior on Debian VM.
+- Integration: disposable QEMU/KVM Molecule scenarios for host roles
+  (`make integration-*`, e.g. `make integration-debian-base`), and
+  Podman/Quadlet/systemd behavior on Debian VM. These targets boot and
+  destroy local disposable guests; they are never part of `make check`, and
+  each first run requires explicit human approval. See ADR-014 and
+  [`../tests/integration/qemu/README.md`](../tests/integration/qemu/README.md)
+  for the shared harness and its onboarding checklist.
 - Physical acceptance: disk identifiers, UEFI boot, LUKS recovery, real NICs,
   NFS to storage server, transcoding and thermal behavior.
 
