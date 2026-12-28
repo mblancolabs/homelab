@@ -230,7 +230,9 @@ removed (first review round). Fixes from the re-review of the amended head
   SIGKILL is never sent.
 - [P3] This file previously recorded the drift scenario's final verify
   recap as `changed=0`; the actual recap is `changed=6` (the repair of the
-  five deliberately drifted items). Corrected to the recorded value above. `roles/debian_base` tasks, handlers, defaults and templates were
+  five deliberately drifted items). Corrected to the recorded value above.
+
+`roles/debian_base` tasks, handlers, defaults and templates were
 not changed by any of these fixes.
 
 ## Limits
