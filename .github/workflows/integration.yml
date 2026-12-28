@@ -118,20 +118,37 @@ jobs:
       - name: Run the Molecule QEMU/KVM scenario
         # The existing shared harness target; boots and destroys one
         # disposable guest (including on failure, via --destroy=always).
+        # The id lets the cleanup step tell "the scenario never started"
+        # (conclusion: skipped, e.g. the KVM preflight failed) apart from
+        # "the scenario ran" (conclusion: success or failure).
+        id: scenario
         run: make "${{ matrix.target }}"
 
       - name: Unconditional Molecule destroy (cleanup)
         # Belt-and-braces cleanup through Molecule's reviewed destroy path
         # (never custom process killing), for every matrix row. It is
         # idempotent: after a successful run it is a no-op.
+        #
+        # When the scenario step was skipped (an earlier setup step, such
+        # as the KVM preflight, failed) no guest could have been created,
+        # so cleanup reports that and exits successfully: the original
+        # failure already fails the job and must stay the one actionable
+        # error. When the scenario ran, cleanup must succeed; anything
+        # else fails clearly.
         if: always()
         run: |
           set -euo pipefail
+          if [[ "${{ steps.scenario.conclusion }}" == "skipped" ]]; then
+            echo "The scenario step never started (an earlier setup step" >&2
+            echo "failed or was skipped), so no guest could have been" >&2
+            echo "created and no Molecule cleanup is required. The job is" >&2
+            echo "already failing for that original reason." >&2
+            exit 0
+          fi
           if ! command -v molecule >/dev/null 2>&1; then
-            echo "ERROR: molecule is not installed, so the Molecule" >&2
-            echo "destroy path cannot run; an earlier setup step failed" >&2
-            echo "and the job is failing for that reason. No VM cleanup" >&2
-            echo "was possible through Molecule." >&2
+            echo "ERROR: the scenario ran, but molecule is not installed," >&2
+            echo "so the Molecule destroy path cannot run. This is a" >&2
+            echo "workflow defect to fix, not to hide." >&2
             exit 1
           fi
           cd "roles/${{ matrix.role }}"

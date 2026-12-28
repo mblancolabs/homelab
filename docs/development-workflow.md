@@ -117,8 +117,13 @@ deployment secrets**. It may use only the automatic, read-scoped
 `GITHUB_TOKEN` where required. Explicitly, CI must not have:
 
 - Self-hosted runners or deployment jobs or deployment environments.
-- SSH configuration, cloud credentials, OIDC permission or private
-  infrastructure access.
+- Private or deployment SSH configuration, cloud credentials, OIDC
+  permission or private infrastructure access. The disposable-QEMU
+  integration workflow is the explicitly reviewed exception: it may
+  generate the harness's scenario-scoped, guest-only ephemeral SSH key
+  and NoCloud seed at runtime (ADR-014), confined to the disposable
+  guest and destroyed with the scenario; it must never touch personal
+  keys, host SSH policy or any real target.
 - `pull_request_target` triggers; only `pull_request` is used.
 
 Two separate hosted workflows exist, and their evidence categories differ:
