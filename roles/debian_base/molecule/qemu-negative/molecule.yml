@@ -40,6 +40,27 @@ provisioner:
         # no post-apply package verification here (the genericcloud image
         # already contains the baseline packages).
         qemu_verify_vendor_packages: []
+        # Scope evidence is captured before the role attempt and compared
+        # after it, proving the failed apply touched nothing.
+        qemu_vm_scope_checks:
+          - label: sshd_config
+            argv: [/usr/bin/cat, /etc/ssh/sshd_config]
+            become: false
+          - label: sshd_effective
+            argv: [/usr/sbin/sshd, -T]
+            become: true
+          - label: block_devices
+            argv: [lsblk, "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]
+            become: false
+          - label: root_mount
+            argv: [findmnt, /]
+            become: false
+          - label: interfaces
+            argv: [ip, -brief, address]
+            become: false
+          - label: routes
+            argv: [ip, route]
+            become: false
 
         debian_base_timezone: Etc/Nowhere
         debian_base_journald_system_max_use: 256M

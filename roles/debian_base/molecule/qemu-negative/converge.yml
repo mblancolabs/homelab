@@ -16,6 +16,25 @@
           ansible.builtin.include_role:
             name: debian_base
       rescue:
+        - name: Assert the failure was the timezone preflight
+          # Any failure must not satisfy this scenario: only the role's
+          # "configured timezone exists" preflight task, with its reviewed
+          # message, proves the rejection happened before any change.
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name ==
+                'Assert the configured timezone exists on this host'
+              - >-
+                "debian_base_timezone '" ~ debian_base_timezone ~
+                "' does not resolve to a regular file under
+                /usr/share/zoneinfo" in (ansible_failed_result.msg | string)
+            fail_msg: >-
+              The role failed in a task other than the timezone preflight
+              ('{{ ansible_failed_task.name | default('unknown', true) }}'),
+              which would not prove that preflight rejects invalid
+              timezones before any change. Failure message:
+              {{ ansible_failed_result.msg | default('unknown', true) }}.
+
         - name: Record the expected preflight failure
           ansible.builtin.set_fact:
             debian_base_negative_failed: true

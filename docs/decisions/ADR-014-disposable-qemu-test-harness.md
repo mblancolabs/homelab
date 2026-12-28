@@ -86,16 +86,29 @@ virtualization, runner trust, time), and CI integration is a separate decision
 6. **Scoped, idempotent, ownership-proven teardown.**
    Destroy reads only the scenario's own PID file, verifies the recorded PID
    is a live `qemu-system` process referencing that scenario's runtime
-   directory, and refuses (never kills) foreign or reused PIDs. File cleanup
-   is limited to the validated runtime directory and never follows symlinks.
+   directory, and refuses (never kills) foreign or reused PIDs. A failed
+   signal is never treated as success: teardown is only considered complete
+   once the process is confirmed gone, otherwise the runtime state is
+   preserved and destroy fails. File cleanup removes a directory only after
+   proving the harness ownership marker (written when the harness creates
+   the runtime directory and idempotently by `qvm boot`) and that the
+   directory's canonical (real) path is a proper subdirectory of the
+   configured runtime base (`QVM_RUNTIME_BASE`, the Molecule ephemeral
+   directory); unmarked, foreign, symlinked or outside-base directories are
+   refused, never removed, and a missing base fails closed. Cleanup never
+   follows symlinks.
    These behaviors are unit-tested with mocked commands in
    `tests/unit/test-qemu-lifecycle.sh`.
 
 7. **Verification data flow.**
    `prepare.yml` records pre-apply evidence (hashes of vendor-managed
-   configuration files, hashed outputs of selected SSH/storage/mount/network
-   evidence commands). Scenario verifiers re-collect the same evidence after
-   the apply and compare, proving the role changed only what it declares.
+   configuration files, `dpkg --verify` output for the scenario-declared
+   vendor packages, the full installed package set, and hashed outputs of
+   selected SSH/storage/mount/network evidence commands). Scenario verifiers
+   re-collect the same evidence after the apply and compare, proving the role
+   changed only what it declares — including that nothing present before the
+   apply was removed without explicit scenario opt-in, and that the effective
+   unattended-upgrade origins match the reviewed patterns exactly.
    Shared fragments cover OS identity, package state, systemd unit state and
    file state; role-specific assertions stay in the role's scenario.
 

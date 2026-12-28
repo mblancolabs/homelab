@@ -5,13 +5,19 @@
 #
 #   - SHA-256 hashes of vendor-managed configuration files, so a scenario can
 #     prove a role changed only its own drop-ins, never vendor files;
+#   - dpkg --verify output for the vendor packages a scenario declares
+#     (qemu_verify_vendor_packages), so a role cannot modify vendor-owned
+#     package files undetected;
+#   - the full installed package set, so a scenario can prove nothing
+#     present before the apply was removed by it without explicit opt-in;
 #   - a byte-identical snapshot of selected scope-evidence commands (SSH,
 #     storage, mount and network state), so a scenario can prove its role
 #     left unrelated configuration untouched.
 #
-# Both lists are supplied by the scenario (qemu_vm_vendor_hashes and
-# qemu_vm_scope_checks); missing or empty lists simply record nothing, and
-# missing tools or files fail instead of being skipped.
+# All lists are supplied by the scenario (qemu_vm_vendor_hashes,
+# qemu_verify_vendor_packages and qemu_vm_scope_checks); missing or empty
+# lists simply record nothing, and missing tools or files fail instead of
+# being skipped.
 - name: Prepare the disposable QEMU/KVM test guest
   hosts: all
   gather_facts: false
@@ -56,6 +62,59 @@
         content: >-
           {{ qemu_vm_vendor_hash_results.results
           | map(attribute='stdout') | map('trim') | list | to_json }}
+      delegate_to: localhost
+      become: false
+
+    - name: Verify vendor package files before the apply
+      # dpkg --verify reports modified or missing vendor-owned files on
+      # stdout and exits 0 while doing so, so rc and stdout are both
+      # recorded and compared pre/post in the verifier fragment.
+      ansible.builtin.command:
+        argv:
+          - dpkg
+          - --verify
+          - "{{ item }}"
+      loop: "{{ qemu_verify_vendor_packages | default([], true) }}"
+      loop_control:
+        label: "{{ item }}"
+      register: qemu_vm_vendor_dpkg_results
+      changed_when: false
+      failed_when: false
+      become: true
+
+    - name: Persist pre-apply vendor package verification on the controller
+      ansible.builtin.copy:
+        dest: "{{ molecule_ephemeral_directory }}/vendor-dpkg-verify.txt"
+        mode: "0600"
+        content: >-
+          {%- set entries = [] -%}
+          {%- for result in qemu_vm_vendor_dpkg_results.results -%}
+          {%- set _ = entries.append({'rc': result.rc,
+          'stdout': result.stdout}) -%}
+          {%- endfor -%}
+          {{ entries | to_json }}
+      delegate_to: localhost
+      become: false
+
+    - name: Record the pre-apply installed package set
+      ansible.builtin.command:
+        argv:
+          - dpkg-query
+          - -W
+          - '-f=${db:Status-Abbrev} ${Package}\n'
+      register: qemu_vm_installed_before
+      changed_when: false
+      become: true
+
+    - name: Persist the pre-apply installed package set on the controller
+      ansible.builtin.copy:
+        dest: "{{ molecule_ephemeral_directory }}/installed-packages.txt"
+        mode: "0600"
+        content: >-
+          {{ qemu_vm_installed_before.stdout_lines
+          | select('match', '^ii ')
+          | map('regex_replace', '^ii +', '')
+          | sort | list | to_json }}
       delegate_to: localhost
       become: false
 

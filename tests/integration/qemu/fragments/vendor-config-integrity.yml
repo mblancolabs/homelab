@@ -3,8 +3,11 @@
 # (GitHub issue #13). Re-hashes the files listed in qemu_vm_vendor_hashes
 # (the same list prepared before the apply) and proves the values are
 # byte-identical, i.e. the role changed only its own drop-ins and never any
-# vendor-managed file. Requires a prepare run that recorded
-# {{ molecule_ephemeral_directory }}/vendor-hashes.txt.
+# vendor-managed file. Re-runs dpkg --verify for the vendor packages listed
+# in qemu_verify_vendor_packages and proves the result did not change.
+# Requires prepare runs that recorded
+# {{ molecule_ephemeral_directory }}/vendor-hashes.txt and
+# {{ molecule_ephemeral_directory }}/vendor-dpkg-verify.txt.
 - name: Re-hash vendor-managed configuration files after the apply
   ansible.builtin.command:
     argv:
@@ -35,3 +38,48 @@
       must only write its own drop-ins, never vendor files. Pre-apply hashes
       were recorded in {{ molecule_ephemeral_directory }}/vendor-hashes.txt.
   when: (qemu_vm_vendor_hashes | default([], true) | length) > 0
+
+# dpkg --verify re-run for the vendor packages listed in
+# qemu_verify_vendor_packages: proves the role did not modify or delete any
+# vendor-owned package file (e.g. the APT vendor configuration). The
+# comparison is pre/post: a pristine image may already contain conffiles
+# its installer wrote, so only *changes made by the apply* are a failure.
+# Requires a prepare run that recorded vendor-dpkg-verify.txt.
+- name: Verify vendor package files after the apply
+  ansible.builtin.command:
+    argv:
+      - dpkg
+      - --verify
+      - "{{ item }}"
+  loop: "{{ qemu_verify_vendor_packages | default([], true) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: qemu_verify_dpkg_after
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Build the post-apply vendor package verification list
+  ansible.builtin.set_fact:
+    qemu_verify_dpkg_after_list: >-
+      {%- set entries = [] -%}
+      {%- for result in qemu_verify_dpkg_after.results -%}
+      {%- set _ = entries.append({'rc': result.rc,
+      'stdout': result.stdout}) -%}
+      {%- endfor -%}
+      {{ entries }}
+
+- name: Assert vendor package files were not modified by the apply
+  ansible.builtin.assert:
+    that:
+      - >-
+        qemu_verify_dpkg_after_list ==
+        (lookup('file', molecule_ephemeral_directory ~
+        '/vendor-dpkg-verify.txt') | from_json)
+    fail_msg: >-
+      The dpkg --verify result changed during the apply for one of the
+      vendor packages ({{ qemu_verify_vendor_packages | join(', ') }}); the
+      role must never modify or delete vendor-owned package files.
+      Pre-apply verification was recorded in
+      {{ molecule_ephemeral_directory }}/vendor-dpkg-verify.txt.
+  when: (qemu_verify_vendor_packages | default([], true) | length) > 0

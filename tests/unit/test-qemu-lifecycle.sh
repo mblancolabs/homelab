@@ -70,6 +70,33 @@ printf 'fake-seed-iso' >"$out"
 MOCK
 chmod +x "${mockdir}/fakeiso"
 
+# Mock kill: the shell builtin cannot signal a fake PID, so the stop-path
+# tests provide a mock. Without MOCK_KILL_FAIL it simulates a successful
+# signal by removing the fake /proc entry of the targeted PID.
+cat >"${mockdir}/mockkill" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+signal="$1"
+pid="$2"
+if [ -n "${MOCK_KILL_FAIL:-}" ]; then
+  exit 1
+fi
+rm -rf -- "${QVM_PROC_BASE:?}/${pid}"
+MOCK
+chmod +x "${mockdir}/mockkill"
+
+# Mock kill variant that fails to signal but removes the fake /proc entry:
+# simulates the benign race where the process exits as it is signaled.
+cat >"${mockdir}/mockkill-race" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+signal="$1"
+pid="$2"
+rm -rf -- "${QVM_PROC_BASE:?}/${pid}"
+exit 1
+MOCK
+chmod +x "${mockdir}/mockkill-race"
+
 run_case() {
   local label="$1" expect="$2"
   shift 2
@@ -167,7 +194,15 @@ chmod 0444 "${tmp}/ro-kvm" 2>/dev/null || true
 # --- 4. generated paths stay inside the scenario runtime directory ----------
 
 RUNTIME="${tmp}/scenario/qemu"
+QVM_BASE="${tmp}/scenario"
 mkdir -p "${RUNTIME}"
+
+# A harness-owned runtime directory carries the marker 'qvm boot' writes;
+# destroy refuses any directory without it.
+mark_runtime() {
+  mkdir -p "$1"
+  printf 'homelab-qvm-runtime-v1\n' >"$1/qvm-owner"
+}
 
 run_case "boot refuses an overlay outside the runtime directory" fail \
   env QVM_KVM_DEVICE="${tmp}/ro-kvm2" "${VM_SH}" boot \
@@ -179,39 +214,89 @@ assert_file_absent "${tmp}/outside.qcow2" \
   "boot never creates artifacts outside the runtime directory"
 
 run_case "destroy refuses traversal paths" fail \
-  "${VM_SH}" destroy "${tmp}/scenario/../qemu"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${tmp}/scenario/../qemu"
 
 ln -sfn "${RUNTIME}" "${tmp}/scenario/qemu-link"
 run_case "destroy refuses a symlinked runtime directory" fail \
-  "${VM_SH}" destroy "${tmp}/scenario/qemu-link"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${tmp}/scenario/qemu-link"
 assert_file_present "${RUNTIME}" \
   "symlink refusal leaves the real runtime directory intact"
 
-# --- 5. destroy is idempotent and refuses foreign/reused PIDs ---------------
+# --- 5. destroy is idempotent, marker/base-scoped, refuses foreign PIDs -----
+
+run_case "destroy without the containment base fails closed" fail \
+  env QVM_RUNTIME_BASE= "${VM_SH}" destroy "${tmp}/scenario/never-created"
 
 run_case "destroy of a missing directory is a successful no-op" pass \
-  "${VM_SH}" destroy "${tmp}/scenario/never-created"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${tmp}/scenario/never-created"
 
+mark_runtime "${tmp}/outside-base/runtime"
+run_case "destroy outside the containment base is refused" fail \
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${tmp}/outside-base/runtime"
+assert_file_present "${tmp}/outside-base/runtime" \
+  "a directory outside the containment base is never removed"
+
+run_case "destroy of the containment base itself is refused" fail \
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${QVM_BASE}"
+assert_file_present "${QVM_BASE}" "the containment base is never removed"
+
+mkdir -p "${QVM_BASE}/unmarked"
+run_case "destroy refuses a directory without the ownership marker" fail \
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${QVM_BASE}/unmarked"
+assert_file_present "${QVM_BASE}/unmarked" \
+  "an unmarked directory is never removed"
+
+mark_runtime "${QVM_BASE}/wrongmarker"
+printf 'not-harness\n' >"${QVM_BASE}/wrongmarker/qvm-owner"
+run_case "destroy refuses unexpected ownership marker content" fail \
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${QVM_BASE}/wrongmarker"
+assert_file_present "${QVM_BASE}/wrongmarker" \
+  "a directory with foreign marker content is never removed"
+
+mark_runtime "${QVM_BASE}/empty"
 run_case "destroy without a PID file removes only the scenario directory" pass \
-  "${VM_SH}" destroy "${tmp}/scenario/empty"
-assert_file_absent "${tmp}/scenario/empty" "destroy removed the empty scenario directory"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${QVM_BASE}/empty"
+assert_file_absent "${QVM_BASE}/empty" "destroy removed the empty scenario directory"
 
 mkdir -p "${tmp}/fakeproc/4242"
 printf 'qemu-system-x86_64\0-drive\0file=%s/disk.qcow2,if=virtio\0' \
   "${RUNTIME}" >"${tmp}/fakeproc/4242/cmdline"
+mark_runtime "${RUNTIME}"
 printf '4242\n' >"${RUNTIME}/qemu.pid"
 printf 'pidfile\n' >"${RUNTIME}/keepme"
 
 run_case "owned PID is stopped and the runtime directory is removed" pass \
-  env QVM_PROC_BASE="${tmp}/fakeproc" "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_KILL_BIN="${mockdir}/mockkill" \
+  QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
 assert_file_absent "${RUNTIME}" "destroy removed the owned VM runtime state"
+
+# A failed signal must never count as successful teardown: the runtime
+# state is preserved and destroy fails.
+mkdir -p "${RUNTIME}" "${tmp}/fakeproc/4242"
+printf 'qemu-system-x86_64\0-drive\0file=%s/disk.qcow2,if=virtio\0' \
+  "${RUNTIME}" >"${tmp}/fakeproc/4242/cmdline"
+mark_runtime "${RUNTIME}"
+printf '4242\n' >"${RUNTIME}/qemu.pid"
+run_case "failed SIGTERM refuses teardown and keeps the runtime state" fail \
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_KILL_BIN="${mockdir}/mockkill" \
+  MOCK_KILL_FAIL=1 QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
+assert_file_present "${RUNTIME}/qemu.pid" \
+  "a VM that could not be signaled keeps its runtime state"
+
+# A benign race (the process exits as it is signaled) is still success.
+run_case "SIGTERM race with an already-exiting process still succeeds" pass \
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_KILL_BIN="${mockdir}/mockkill-race" \
+  QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
+assert_file_absent "${RUNTIME}" "the raced teardown cleaned the runtime directory"
 
 # A reused PID running an unrelated binary must be refused.
 mkdir -p "${RUNTIME}" "${tmp}/fakeproc/4243"
+mark_runtime "${RUNTIME}"
 printf 'sleep\060\0' >"${tmp}/fakeproc/4243/cmdline"
 printf '4243\n' >"${RUNTIME}/qemu.pid"
 run_case "foreign (reused, non-qemu) PID is refused" fail \
-  env QVM_PROC_BASE="${tmp}/fakeproc" "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_RUNTIME_BASE="${QVM_BASE}" \
+  "${VM_SH}" destroy "${RUNTIME}"
 assert_file_present "${RUNTIME}/qemu.pid" "foreign PID case leaves state intact"
 
 # Another scenario's qemu process must be refused.
@@ -220,28 +305,31 @@ printf 'qemu-system-x86_64\0-drive\0file=%s/disk.qcow2\0' \
   "${tmp}/scenario/other" >"${tmp}/fakeproc/4244/cmdline"
 printf '4244\n' >"${RUNTIME}/qemu.pid"
 run_case "foreign qemu process (other scenario) is refused" fail \
-  env QVM_PROC_BASE="${tmp}/fakeproc" "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_RUNTIME_BASE="${QVM_BASE}" \
+  "${VM_SH}" destroy "${RUNTIME}"
 assert_file_present "${RUNTIME}/qemu.pid" "foreign qemu case leaves state intact"
 
 # A stale recorded PID (process gone) must not block cleanup.
 printf '999999\n' >"${RUNTIME}/qemu.pid"
 run_case "stale recorded PID does not block cleanup" pass \
-  env QVM_PROC_BASE="${tmp}/fakeproc" "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_PROC_BASE="${tmp}/fakeproc" QVM_RUNTIME_BASE="${QVM_BASE}" \
+  "${VM_SH}" destroy "${RUNTIME}"
 assert_file_absent "${RUNTIME}" "stale PID case cleaned the runtime directory"
 
 # Destroy is idempotent: the second run is a no-op.
 run_case "second destroy is idempotent" pass \
-  "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
 
 # --- 6. cleanup never follows attacker-controlled paths ---------------------
 
-mkdir -p "${RUNTIME}" "${tmp}/outside"
+mark_runtime "${RUNTIME}"
+mkdir -p "${tmp}/outside"
 printf 'canary-file' >"${tmp}/outside/canary"
 mkdir -p "${tmp}/outside/canarydir/keep"
 ln -sfn "${tmp}/outside/canary" "${RUNTIME}/escape-file"
 ln -sfn "${tmp}/outside/canarydir" "${RUNTIME}/escape-dir"
 run_case "destroy removes symlinks but never follows them" pass \
-  "${VM_SH}" destroy "${RUNTIME}"
+  env QVM_RUNTIME_BASE="${QVM_BASE}" "${VM_SH}" destroy "${RUNTIME}"
 assert_file_present "${tmp}/outside/canary" "symlinked canary file survived"
 assert_file_present "${tmp}/outside/canarydir/keep" "symlinked canary dir survived"
 
@@ -341,6 +429,8 @@ grep -q -- "file=${RUNTIME}/seed.iso,if=ide,media=cdrom,readonly=on,format=raw" 
   "${tmp}/qemu.log"
 grep -vq -- "preseed" "${tmp}/qemu.log"
 assert_file_present "${RUNTIME}/port" "the forwarded port is recorded in the runtime directory"
+assert_file_present "${RUNTIME}/qvm-owner" \
+  "boot marks the runtime directory as harness-owned for destroy"
 
 run_case "boot fails when qemu does not write its PID file" fail \
   env QVM_KVM_DEVICE="${tmp}/ro-kvm2" QVM_QEMU_SYSTEM_BIN="${mockdir}/qemu-system-x86_64" \

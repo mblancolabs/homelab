@@ -44,11 +44,22 @@ each scenario's `molecule.yml` on top.
   (a subdirectory of Molecule's per-scenario ephemeral directory, outside Git)
   containing the PID file, monitor socket, console log, overlay, seed, keys and
   port record. `destroy` acts only there.
+- **Destroy only removes harness-owned directories.** The harness marks the
+  runtime directory with an ownership marker when it creates it (create.yml
+  and `qvm boot`, idempotently); `destroy` removes a directory only after
+  proving that marker and that the directory's canonical (real) path is a
+  proper subdirectory of the expected runtime base (`QVM_RUNTIME_BASE`,
+  which the destroy playbook sets to Molecule's ephemeral directory).
+  Unmarked, foreign, symlinked or outside-base directories are refused,
+  never removed, and a missing base fails closed.
 - **Refuses foreign work.** The destroy step reads the scenario's own PID file,
   verifies the PID is a live `qemu-system` process whose command line
   references this scenario's runtime directory, and only then signals it. A
   reused PID, another scenario's VM or a corrupt/foreign PID file is an error,
-  never a kill. There is no `pkill`/pattern-based cleanup anywhere.
+  never a kill. A failed signal is never treated as successful teardown:
+  destroy reports failure and leaves the runtime state intact unless the
+  process is confirmed gone. There is no `pkill`/pattern-based cleanup
+  anywhere.
 - **Fail closed.** Missing tools, missing inputs, missing KVM, digest
   mismatches and unusable paths fail with clear errors. Nothing is silently
   skipped.
@@ -65,10 +76,10 @@ scenario variables:
 | Fragment | Keyed by |
 | --- | --- |
 | `fragments/os.yml` | `qemu_verify_os_distribution` and major version |
-| `fragments/packages.yml` | `qemu_verify_packages_present` |
+| `fragments/packages.yml` | packages present (+ removal allowlist) |
 | `fragments/systemd-units.yml` | `qemu_verify_units_enabled_active` |
 | `fragments/files.yml` | `qemu_verify_files` (path/owner/group/mode) |
-| `fragments/vendor-config-integrity.yml` | vendor hashes, dpkg verify |
+| `fragments/vendor-config-integrity.yml` | vendor hashes, vendor dpkg verify |
 | `fragments/scope-integrity.yml` | `qemu_vm_scope_checks` |
 
 The generic VM inputs (image URL/digest, guest user, resource sizes) use the
@@ -76,10 +87,14 @@ The generic VM inputs (image URL/digest, guest user, resource sizes) use the
 variables keep their own role prefix (`debian_base_*`, `podman_base_*`, ...).
 
 `prepare.yml` also records pre-apply evidence for every scenario: SHA-256
-hashes of vendor-managed files (`qemu_vm_vendor_hashes`) and hashed outputs of
-selected scope commands (`qemu_vm_scope_checks`, e.g. SSH, storage, mount and
-network state). Scenario verifiers re-collect both after the apply and prove
-they are unchanged, so a role can only change what it declares.
+hashes of vendor-managed files (`qemu_vm_vendor_hashes`), `dpkg --verify`
+output for vendor packages (`qemu_verify_vendor_packages`), the full
+installed package set (compared post-apply so nothing is removed without
+the scenario's explicit `qemu_verify_packages_removals_allowed` opt-in),
+and hashed outputs of selected scope commands (`qemu_vm_scope_checks`,
+e.g. SSH, storage, mount and network state). Scenario verifiers re-collect
+all of it after the apply and prove it is unchanged, so a role can only
+change what it declares.
 
 ## Onboarding checklist: adding a future role scenario
 

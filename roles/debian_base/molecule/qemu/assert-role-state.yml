@@ -117,39 +117,39 @@
       The effective unattended-upgrades configuration does not force
       automatic reboot off and implicit package removal off.
 
+- name: Record the reviewed unattended-upgrade origin patterns
+  ansible.builtin.set_fact:
+    # The exact patterns the role's managed APT drop-in writes (mirroring
+    # the reviewed debian_base template); compared verbatim below.
+    debian_base_origins_expected:
+      - 'origin=Debian,codename=${distro_codename},label=Debian-Security'
+      - 'origin=Debian,codename=${distro_codename}-security,label=Debian-Security'
+
 - name: Record the effective origins key
   ansible.builtin.set_fact:
     debian_base_origins_key: 'Unattended-Upgrade::Origins-Pattern::'
 
-- name: Count the effective unattended-upgrade origins
+- name: Extract the effective unattended-upgrade origin patterns
   ansible.builtin.set_fact:
-    debian_base_origins_count: >-
+    debian_base_origins_effective: >-
       {{ debian_base_apt_checks
-         | regex_findall('(?m)^Unattended-Upgrade::Origins-Pattern::')
-         | length }}
-    debian_base_origins_security_count: >-
-      {{ debian_base_apt_checks
-         | regex_findall('(?m)^' ~ debian_base_origins_key
-         ~ ' "[^"]*Debian-Security')
-         | length }}
-    debian_base_origins_base_count: >-
-      {{ debian_base_apt_checks
-         | regex_findall('(?m)^' ~ debian_base_origins_key
-         ~ ' "[^"]*label=Debian";')
-         | length }}
+      | regex_findall('(?m)^' ~ debian_base_origins_key ~
+      ' "([^"]*)";$') }}
 
-- name: Assert security-only unattended-upgrade origins
+- name: Assert the exact reviewed security-only origin patterns
+  # Exact whole-value comparison: missing, extra, duplicated or differently
+  # written origins (including any wrong-pattern entry that merely contains
+  # a 'Debian-Security' substring) are rejected.
   ansible.builtin.assert:
     that:
-      - debian_base_origins_count | int == 2
-      - debian_base_origins_security_count | int == 2
-      - debian_base_origins_base_count | int == 0
+      - debian_base_origins_effective | length == 2
+      - debian_base_origins_effective | sort
+        == debian_base_origins_expected | sort
     fail_msg: >-
-      The effective unattended-upgrade origins are not restricted to the two
-      reviewed Debian security patterns (security={{
-        debian_base_origins_security_count }},
-      total={{ debian_base_origins_count }},
-      base-suite={{ debian_base_origins_base_count }}).
+      The effective unattended-upgrade origins do not exactly match the two
+      reviewed Debian security patterns; missing, extra, duplicated or
+      differently written origins are rejected. Found:
+      {{ debian_base_origins_effective | to_json }}.
 
 - name: Query firewall tooling packages
   ansible.builtin.command:

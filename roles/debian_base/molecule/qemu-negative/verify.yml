@@ -1,10 +1,11 @@
 ---
-# Verifier for the negative scenario: proves the role failed before any
-# configuration change (GitHub issue #13). The Debian 13 genericcloud image
-# already contains the role's baseline packages, so the negative proof is
-# that nothing changed at all: no timezone change, no managed drop-in or
-# directory created, and vendor configuration plus scope evidence
-# byte-identical to the pre-apply capture.
+# Verifier for the negative scenario: proves the role failed in the timezone
+# preflight (asserted in converge.yml on the exact failed task and message)
+# before any configuration change (GitHub issue #13). The Debian 13
+# genericcloud image already contains the role's baseline packages, so the
+# negative proof is that nothing changed at all: no timezone change, no
+# managed drop-in or directory created, and vendor configuration plus scope
+# evidence byte-identical to the pre-apply capture.
 - name: Verify the invalid timezone failed before any change
   hosts: all
   become: false
@@ -25,27 +26,6 @@
       loop:
         - /etc/systemd/journald.conf.d/90-debian-base.conf
         - /etc/systemd/journald.conf.d
-        - /etc/apt/apt.conf.d/51debian-base-unattended-upgrades
-      loop_control:
-        label: "{{ item }}"
-      register: debian_base_negative_dropins
-
-    - name: Assert the managed drop-ins were not created
-      ansible.builtin.assert:
-        that:
-          - not item.stat.exists
-        fail_msg: >-
-          '{{ item.item }}' was created despite the invalid timezone; the
-          role must fail before any configuration change.
-      loop: "{{ debian_base_negative_dropins.results }}"
-      loop_control:
-        label: "{{ item.item }}"
-
-    - name: Collect managed drop-in states
-      ansible.builtin.stat:
-        path: "{{ item }}"
-      loop:
-        - /etc/systemd/journald.conf.d/90-debian-base.conf
         - /etc/apt/apt.conf.d/51debian-base-unattended-upgrades
       loop_control:
         label: "{{ item }}"
@@ -85,3 +65,7 @@
     - name: Verify vendor-managed configuration integrity
       ansible.builtin.include_tasks:
         file: "{{ qemu_harness_dir }}/fragments/vendor-config-integrity.yml"
+
+    - name: Verify selected scope evidence is unchanged
+      ansible.builtin.include_tasks:
+        file: "{{ qemu_harness_dir }}/fragments/scope-integrity.yml"

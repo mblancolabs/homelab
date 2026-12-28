@@ -8,14 +8,20 @@
 #     silently accepted replacement image, ever);
 #   - runtime NoCloud seed ISO and ephemeral SSH key handling;
 #   - booting a qcow2 overlay with KVM required (no silent TCG fallback);
-#   - scoped, idempotent destroy that refuses foreign or reused PIDs.
+#   - scoped, idempotent destroy that only removes a directory this script
+#     marked as harness-owned (and canonically inside QVM_RUNTIME_BASE),
+#     and refuses foreign or reused PIDs.
 #
 # Safety contract (see tests/integration/qemu/README.md):
 #   - every generated path is validated to stay inside the scenario runtime
 #     directory;
-#   - destroy only touches the scenario runtime directory and only kills the
-#     PID recorded in that directory's qemu.pid after proving the process is
-#     a qemu-system instance of this scenario;
+#   - boot marks the runtime directory with an ownership marker; destroy
+#     removes a directory only after proving the marker and that the
+#     directory's real path is inside the configured runtime base
+#     (QVM_RUNTIME_BASE, the Molecule ephemeral directory in production);
+#   - destroy only kills the PID recorded in that directory's qemu.pid
+#     after proving the process is a qemu-system instance of this scenario,
+#     and only treats teardown as successful once the process is gone;
 #   - there is no fallback: missing tools, missing KVM, missing inputs and
 #     digest mismatches fail with a clear error.
 #
@@ -35,6 +41,11 @@ QVM_QEMU_SYSTEM_BIN="${QVM_QEMU_SYSTEM_BIN:-qemu-system-x86_64}"
 QVM_PYTHON3_BIN="${QVM_PYTHON3_BIN:-python3}"
 QVM_PROC_BASE="${QVM_PROC_BASE:-/proc}"
 QVM_ISO_TOOL="${QVM_ISO_TOOL:-}"
+# Kill command (unit-test seam; the default is the shell builtin).
+QVM_KILL_BIN="${QVM_KILL_BIN:-kill}"
+# Marker proving a runtime directory was created by this harness. 'qvm
+# boot' writes it; 'qvm destroy' refuses any directory without it.
+QVM_OWNER_MARKER="homelab-qvm-runtime-v1"
 
 qvm_log() {
 	printf 'qvm: %s\n' "$*"
@@ -363,6 +374,10 @@ cmd_boot() {
 	qvm_assert_under "$runtime" "$pidfile"
 	qvm_assert_under "$runtime" "$monitor"
 	qvm_assert_under "$runtime" "$console"
+	# Mark the runtime directory as harness-owned. destroy refuses any
+	# directory this script has not marked, so an unrelated directory can
+	# never be recursively removed by a mistaken destroy argument.
+	printf '%s\n' "${QVM_OWNER_MARKER}" >"$runtime/qvm-owner"
 	local port_re='^[0-9]+$'
 	if ! [[ "$port" =~ $port_re ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
 		qvm_die "port '${port}' must be an integer between 1 and 65535"
@@ -410,28 +425,45 @@ cmd_boot() {
 
 # Stops (if needed) the recorded VM process. Never follows broad process
 # patterns; only the exact recorded PID, and only after ownership proof.
+# A failed signal is never treated as success: teardown succeeds only once
+# the process is confirmed gone, so the caller never deletes runtime state
+# behind a still-running VM.
 qvm_stop_pid() {
 	local pid="$1"
 	if ! qvm_pid_alive "$pid"; then
 		return 0
 	fi
-	kill -TERM "$pid" 2>/dev/null || return 0
+	if ! "$QVM_KILL_BIN" -TERM "$pid" 2>/dev/null; then
+		# The signal may have failed in a benign race (the process
+		# exited just now) or because it cannot be signaled (EPERM).
+		# Only a confirmed exit counts as success.
+		if qvm_pid_alive "$pid"; then
+			qvm_log "SIGTERM to process ${pid} failed and the process is still running; refusing to treat teardown as successful"
+			return 1
+		fi
+		return 0
+	fi
 	for _ in {1..20}; do
 		qvm_pid_alive "$pid" || return 0
 		sleep 0.5
 	done
-	kill -KILL "$pid" 2>/dev/null || true
+	"$QVM_KILL_BIN" -KILL "$pid" 2>/dev/null || true
 	for _ in {1..10}; do
 		qvm_pid_alive "$pid" || return 0
 		sleep 0.5
 	done
+	qvm_log "process ${pid} did not terminate after SIGTERM and SIGKILL"
 	return 1
 }
 
 # Destroys exactly one scenario's VM and runtime state. Idempotent: a
-# missing runtime directory is a successful no-op. Refuses to act when the
-# recorded PID is missing, not a qemu-system process, or belongs to a
-# different runtime directory (foreign or reused PID).
+# missing runtime directory is a successful no-op. Fail-closed refusals:
+#   - QVM_RUNTIME_BASE unset, or the directory's canonical (real) path not
+#     a proper subdirectory of it;
+#   - a directory without the harness ownership marker written by
+#     'qvm boot', so an unrelated directory can never be removed;
+#   - a recorded PID without ownership proof (not a qemu-system process of
+#     this scenario's runtime directory: foreign or reused PID).
 # Usage: destroy <runtime-dir>.
 cmd_destroy() {
 	[ $# -eq 1 ] || qvm_die "usage: qvm destroy <runtime-dir>"
@@ -440,12 +472,29 @@ cmd_destroy() {
 		qvm_die "runtime dir '${runtime}' is not a valid harness path"
 	[[ "$runtime" != "/" ]] ||
 		qvm_die "refusing to destroy the filesystem root"
+	[[ -n "${QVM_RUNTIME_BASE:-}" ]] ||
+		qvm_die "QVM_RUNTIME_BASE is not set; destroy requires the expected Molecule ephemeral directory as the containment base and fails closed without it"
 	if [[ ! -e "$runtime" ]]; then
 		qvm_log "nothing to destroy: '${runtime}' does not exist"
 		return 0
 	fi
 	[[ -d "$runtime" && ! -L "$runtime" ]] ||
 		qvm_die "refusing to destroy '${runtime}': not a real directory (symlink or other file type)"
+	local runtime_canon base_canon
+	runtime_canon="$(realpath -e -- "$runtime")" ||
+		qvm_die "cannot resolve the real path of '${runtime}'"
+	base_canon="$(realpath -e -- "${QVM_RUNTIME_BASE}")" ||
+		qvm_die "cannot resolve the real path of QVM_RUNTIME_BASE '${QVM_RUNTIME_BASE}'"
+	qvm_is_under "$base_canon" "$runtime_canon" ||
+		qvm_die "refusing to destroy '${runtime}': its real path is not inside the expected runtime base '${QVM_RUNTIME_BASE}'"
+	if [[ "$runtime_canon" == "$base_canon" ]]; then
+		qvm_die "refusing to destroy '${runtime}': it is the runtime base itself, not a scenario runtime directory"
+	fi
+	local marker="$runtime/qvm-owner"
+	[[ -f "$marker" && ! -L "$marker" && -r "$marker" ]] ||
+		qvm_die "refusing to destroy '${runtime}': no harness ownership marker; only a directory created by 'qvm boot' may be removed"
+	[[ "$(head -n 1 -- "$marker")" == "${QVM_OWNER_MARKER}" ]] ||
+		qvm_die "refusing to destroy '${runtime}': unexpected ownership marker content; investigate '${marker}' manually"
 	pidfile="$runtime/qemu.pid"
 	if [[ -e "$pidfile" ]]; then
 		[[ -f "$pidfile" && -r "$pidfile" ]] ||

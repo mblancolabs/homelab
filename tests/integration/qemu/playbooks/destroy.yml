@@ -5,9 +5,12 @@
 # shared, reviewed and unit-tested once.
 #
 # Safety properties:
-#   - only the scenario's own runtime directory is touched;
+#   - only the scenario's own runtime directory is touched: vm.sh requires
+#     the directory's real path to be inside this Molecule ephemeral
+#     directory (QVM_RUNTIME_BASE) and a harness ownership marker;
 #   - the recorded PID is killed only after proving it is this scenario's
-#     qemu-system process (foreign/reused PIDs are refused, never killed);
+#     qemu-system process (foreign/reused PIDs are refused, never killed),
+#     and teardown is only treated as successful once the process is gone;
 #   - the destroy is idempotent (a missing runtime directory is a no-op);
 #   - the shared verified base image cache is never deleted here.
 - name: Destroy the disposable QEMU/KVM test guest
@@ -35,6 +38,10 @@
           - "{{ playbook_dir }}/../vm.sh"
           - destroy
           - "{{ qemu_vm_runtime_dir }}"
+      # The Molecule ephemeral directory is the containment base vm.sh
+      # requires before removing anything.
+      environment:
+        QVM_RUNTIME_BASE: "{{ molecule_ephemeral_directory }}"
       changed_when: true
 
     - name: Remove the Molecule instance configuration

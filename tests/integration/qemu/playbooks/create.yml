@@ -69,6 +69,16 @@
         state: directory
         mode: "0700"
 
+    - name: Mark the runtime directory as harness-owned
+      # The same marker vm.sh boot writes; written at creation time so a
+      # run interrupted between directory creation and boot still leaves a
+      # directory the next run's destroy is allowed to clean up. destroy
+      # refuses any directory without it.
+      ansible.builtin.copy:
+        dest: "{{ qemu_vm_runtime_dir }}/qvm-owner"
+        content: "homelab-qvm-runtime-v1\n"
+        mode: "0644"
+
     - name: Check for an existing ephemeral SSH key
       ansible.builtin.stat:
         path: "{{ qemu_vm_runtime_dir }}/ssh_key"
