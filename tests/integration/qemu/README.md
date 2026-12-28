@@ -156,8 +156,11 @@ GitHub-hosted runners (`.github/workflows/integration.yml`, job
   30-minute job timeout and concurrency cancellation for superseded PR runs.
 - The runner installs only what the harness needs (QEMU system emulator and
   `qemu-img`, one NoCloud ISO builder, the SSH client, curl and CA
-  certificates), verifies `/dev/kvm` before anything expensive happens, and
-  never falls back to TCG or another runner type.
+  certificates) and enables KVM device access with the udev rule GitHub
+  documents for hosted runners (the `runner` user is not in the `kvm`
+  group by default); the strict `/dev/kvm` readable/writable preflight
+  still runs before anything expensive, and there is no TCG fallback or
+  other runner type.
 - Cleanup runs unconditionally (`if: always()`) through Molecule's reviewed
   `molecule destroy` path, followed by a read-only audit that fails if any
   QEMU process was left behind. Nothing is ever killed by the workflow and no

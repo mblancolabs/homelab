@@ -129,14 +129,15 @@ Two separate hosted workflows exist, and their evidence categories differ:
 - **Disposable hosted-QEMU integration CI**
   (`.github/workflows/integration.yml`, issue #14): runs the existing
   `integration-*` Make targets (currently only `integration-debian-base`)
-  unchanged on a disposable pinned `ubuntu-24.04` runner. It verifies
-  `/dev/kvm` before doing anything expensive (no TCG fallback, no other
-  runner type), installs only the packages the shared harness needs, cleans
-  up unconditionally through Molecule's reviewed destroy path and uploads no
-  artifacts (no ephemeral directories, keys, seeds, console logs, overlays
-  or images). A green integration run is disposable-VM evidence only: it is
-  not production readiness, physical acceptance or a security-update
-  transaction proof.
+  unchanged on a disposable pinned `ubuntu-24.04` runner. It enables KVM
+  device access with GitHub's documented udev rule for hosted runners and
+  verifies `/dev/kvm` before doing anything expensive (no TCG fallback, no
+  other runner type), installs only the packages the shared harness needs,
+  cleans up unconditionally through Molecule's reviewed destroy path and
+  uploads no artifacts (no ephemeral directories, keys, seeds, console
+  logs, overlays or images). A green integration run is disposable-VM
+  evidence only: it is not production readiness, physical acceptance or a
+  security-update transaction proof.
 
 Privileged package installation is limited to the disposable GitHub-hosted
 runner and does not authorize any change to a real host. These constraints

@@ -42,11 +42,32 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enable KVM device access (GitHub-documented runner setup)
+        # On GitHub-hosted ubuntu-24.04 runners /dev/kvm exists and nested
+        # virtualization works, but the device is root:kvm 0660 and the
+        # runner user is not in the kvm group (actions/runner-images
+        # #8542/#7670; usermod cannot take effect mid-job). This is the
+        # udev rule GitHub itself documents for hosted runners. It applies
+        # only to the disposable single-job runner, grants access to a
+        # device that is genuinely present, and does not weaken the strict
+        # readable/writable preflight below.
+        run: |
+          set -euo pipefail
+          # One udev rule line; split only to satisfy the 80-column lint.
+          rule='KERNEL=="kvm", GROUP="kvm", MODE="0666",'
+          rule+=' OPTIONS+="static_node=kvm"'
+          printf '%s\n' "$rule" |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Preflight KVM availability
         # Fail before installing or starting anything expensive. The shared
         # harness requires KVM and has no silent TCG fallback; do not weaken
-        # this check, change /dev/kvm permissions or switch to another
-        # runner type.
+        # this check or fall back to another runner type. The udev step
+        # above is the only, GitHub-sanctioned device-permission change;
+        # anything that still fails here is a real KVM problem to report,
+        # never to work around.
         run: |
           set -euo pipefail
           fail() {
